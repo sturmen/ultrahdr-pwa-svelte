@@ -6,7 +6,8 @@
   "main": "index.js",
   "scripts": {
     "dev": "vite",
-    "build": "npm run build:app-version && npm run build:runtime-bundle-manifest && vite build",
+    "build": "npm run build:engine && npm run build:app-version && npm run build:runtime-bundle-manifest && vite build",
+    "build:engine": "node scripts/build-makebetterjpegs.ts",
     "build:app-version": "node scripts/build-app-version.ts",
     "build:runtime-bundle-manifest": "node scripts/build-runtime-bundle-manifest.ts",
     "build:wasm": "node scripts/build-wasm.js",
@@ -28,6 +29,7 @@
   "license": "MIT",
   "type": "module",
   "dependencies": {
+    "@makebetterjpegs/engine": "file:engine",
     "fast-png": "^8.0.0",
     "jimp": "^1.6.0",
     "jszip": "^3.10.1",
@@ -50,6 +52,7 @@
     "onnxruntime-node": "^1.24.3",
     "playwright": "^1.58.2",
     "svelte": "^5.53.12",
+    "svelte-check": "^4.7.6",
     "typescript": "^6.0.2",
     "vite-plugin-static-copy": "^3.3.0",
     "vitest": "^4.1.0",

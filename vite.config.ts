@@ -179,11 +179,15 @@ export default defineConfig({
       srcDir: 'src',
       filename: 'sw.ts',
       injectManifest: {
-        globIgnores: ['**/assets/ultrahdr_wasm.js', '**/assets/ultrahdr_wasm.wasm', '**/assets/libheif.wasm', '**/assets/ort-*.wasm'],
+        globIgnores: ['**/assets/ultrahdr_wasm.js', '**/assets/ultrahdr_wasm.wasm', '**/assets/makebetterjpegs_bg.wasm', '**/assets/libheif.wasm', '**/assets/ort-*.wasm'],
       },
     }),
     viteStaticCopy({
       targets: [
+        {
+          src: ['engine/pkg/makebetterjpegs_factory.js', 'engine/pkg/makebetterjpegs_bg.wasm'],
+          dest: 'assets',
+        },
         {
           src: 'node_modules/libheif-js/libheif-wasm/libheif.wasm',
           dest: 'assets',

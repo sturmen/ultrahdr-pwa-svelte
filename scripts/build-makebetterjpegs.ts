@@ -1,0 +1,52 @@
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const dependency = resolve(process.env.MAKEBETTERJPEGS_SOURCE || resolve(root, '../makebetterjpegs'));
+const staged = resolve(root, '.cache/makebetterjpegs/source');
+const target = resolve(root, '.cache/makebetterjpegs/target');
+const output = resolve(root, 'engine/pkg');
+const lock = readFileSync(resolve(dependency, 'Cargo.lock'), 'utf8');
+const bindgenVersion = lock.match(/name = "wasm-bindgen"\nversion = "([^"]+)"/)?.[1];
+if (!bindgenVersion) throw new Error('makebetterjpegs Cargo.lock has no wasm-bindgen version');
+const bindgen = process.env.WASM_BINDGEN || resolve(
+  dependency, `target/wasm-smoke/wasm-bindgen-cli-${bindgenVersion}/bin/wasm-bindgen`,
+);
+
+mkdirSync(staged, { recursive: true });
+mkdirSync(output, { recursive: true });
+for (const name of ['Cargo.toml', 'Cargo.lock', 'build.rs', 'src']) {
+  cpSync(resolve(dependency, name), resolve(staged, name), { recursive: true });
+}
+const library = readFileSync(resolve(staged, 'src/lib.rs'), 'utf8');
+writeFileSync(resolve(staged, 'src/lib.rs'), `${library}\n#[cfg(target_arch = "wasm32")]\nmod pwa;\n`);
+cpSync(resolve(root, 'engine/bindings.rs'), resolve(staged, 'src/pwa.rs'));
+
+execFileSync('cargo', [
+  'build', '--manifest-path', resolve(staged, 'Cargo.toml'), '--locked', '--offline',
+  '--no-default-features', '--lib', '--release', '--target', 'wasm32-unknown-unknown',
+  '--target-dir', target,
+], {
+  stdio: 'inherit',
+  env: { ...process.env, CARGO_PROFILE_RELEASE_OPT_LEVEL: 's', CARGO_PROFILE_RELEASE_LTO: 'true' },
+});
+execFileSync(bindgen, [
+  resolve(target, 'wasm32-unknown-unknown/release/makebetterjpegs.wasm'),
+  '--target', 'web', '--out-dir', output,
+], { stdio: 'inherit' });
+const factoryOutput = resolve(root, '.cache/makebetterjpegs/factory');
+execFileSync(bindgen, [
+  resolve(target, 'wasm32-unknown-unknown/release/makebetterjpegs.wasm'),
+  '--target', 'no-modules', '--out-dir', factoryOutput,
+], { stdio: 'inherit' });
+cpSync(resolve(factoryOutput, 'makebetterjpegs.js'), resolve(output, 'makebetterjpegs_factory.js'));
+const wasm = readFileSync(resolve(output, 'makebetterjpegs_bg.wasm'));
+const revision = execFileSync('git', ['-C', dependency, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+writeFileSync(resolve(output, 'build.json'), JSON.stringify({
+  dependency: 'makebetterjpegs', revision,
+  wasmSha256: createHash('sha256').update(wasm).digest('hex'),
+}, null, 2) + '\n');
+console.log(`Built makebetterjpegs ${revision}: ${wasm.length} WASM bytes`);

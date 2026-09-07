@@ -20,6 +20,8 @@ function makeTempDir(): string {
 function writeFixtureRoot(rootDir: string): void {
   fs.mkdirSync(path.join(rootDir, 'src', 'lib'), { recursive: true });
   fs.mkdirSync(path.join(rootDir, 'public', 'assets'), { recursive: true });
+  fs.mkdirSync(path.join(rootDir, 'engine', 'pkg'), { recursive: true });
+  fs.writeFileSync(path.join(rootDir, 'engine', 'pkg', 'makebetterjpegs_bg.wasm'), 'engine-v1');
 
   fs.writeFileSync(path.join(rootDir, 'src', 'App.svelte'), '<h1>App</h1>\n', 'utf8');
   fs.writeFileSync(path.join(rootDir, 'src', 'lib', 'x.js'), 'export const x = 1;\n', 'utf8');
@@ -49,6 +51,13 @@ describe('build-app-version strict mode', () => {
 });
 
 describe('build-app-version metadata', () => {
+  it('invalidates runtime caches when the engine binary changes', () => {
+    const rootDir = makeTempDir();
+    writeFixtureRoot(rootDir);
+    const before = computeAppAssetVersion({ rootDirectory: rootDir, strictMode: true });
+    fs.writeFileSync(path.join(rootDir, 'engine', 'pkg', 'makebetterjpegs_bg.wasm'), 'engine-v2');
+    expect(computeAppAssetVersion({ rootDirectory: rootDir, strictMode: true })).not.toBe(before);
+  });
   it('computes deterministic hash token from app inputs', () => {
     const rootDir = makeTempDir();
     writeFixtureRoot(rootDir);

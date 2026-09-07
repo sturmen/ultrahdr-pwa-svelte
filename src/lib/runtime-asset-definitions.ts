@@ -213,7 +213,33 @@ export const ORT_WASM_SIMD_THREADED_BINARY_ASSET = createRuntimeAssetDescriptor(
   manifestRequired: true,
 });
 
+export const MAKEBETTERJPEGS_SCRIPT_ASSET = createRuntimeAssetDescriptor({
+  id: 'makebetterjpegs-bindings',
+  path: 'assets/makebetterjpegs_factory.js',
+  sourcePath: 'engine/pkg/makebetterjpegs_factory.js',
+  bundleCacheName: 'uhdr-wasm-assets-runtime-bundle',
+  cacheKey: 'wasmAssets',
+  kind: 'runtime-script',
+  versionKind: 'app',
+  responseKind: 'text',
+  manifestRequired: true,
+});
+
+export const MAKEBETTERJPEGS_WASM_ASSET = createRuntimeAssetDescriptor({
+  id: 'makebetterjpegs-wasm',
+  path: 'assets/makebetterjpegs_bg.wasm',
+  sourcePath: 'engine/pkg/makebetterjpegs_bg.wasm',
+  bundleCacheName: 'uhdr-wasm-assets-runtime-bundle',
+  cacheKey: 'wasmAssets',
+  kind: 'wasm',
+  versionKind: 'app',
+  responseKind: 'arrayBuffer',
+  manifestRequired: true,
+});
+
 export const REQUIRED_RUNTIME_ASSET_DESCRIPTORS: readonly RuntimeAssetDescriptor[] = Object.freeze([
+  MAKEBETTERJPEGS_SCRIPT_ASSET,
+  MAKEBETTERJPEGS_WASM_ASSET,
   ULTRAHDR_WASM_SCRIPT_ASSET,
   ULTRAHDR_WASM_BINARY_ASSET,
   JPEGLI_WASM_SCRIPT_ASSET,

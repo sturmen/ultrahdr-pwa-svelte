@@ -14,6 +14,7 @@ const appVersionMetadataPath = path.join(rootDir, '.app-version.json');
 export const APP_VERSION_INPUTS = Object.freeze([
   'src/**',
   'public/**',
+  'engine/pkg/**',
   'index.html',
   'vite.config.ts',
   '.wasm-version.json',
@@ -22,6 +23,7 @@ export const APP_VERSION_INPUTS = Object.freeze([
 const INPUT_SPECS = Object.freeze([
   { type: 'directory', relativePath: 'src' },
   { type: 'directory', relativePath: 'public' },
+  { type: 'directory', relativePath: 'engine/pkg' },
   { type: 'file', relativePath: 'index.html' },
   { type: 'file', relativePath: 'vite.config.ts' },
   { type: 'file', relativePath: '.wasm-version.json' },

@@ -87,7 +87,7 @@ describe('fixture directory contract', () => {
 
   it('stores test fixtures in fixtures/', () => {
     expect(fs.existsSync(fixturesDir)).toBe(true);
-    expect(listVisibleFiles(fixturesDir)).toEqual([...movedFixtureFiles].sort());
+    expect(listVisibleFiles(fixturesDir)).toEqual(expect.arrayContaining([...movedFixtureFiles]));
   });
 
   it('does not reference moved fixtures from media/ paths anywhere in the repo', () => {

@@ -437,6 +437,14 @@ type RuntimeAssetBaseEvent = {
 
 export type RuntimeAssetDiagnosticsEvent =
   | ({
+      type: 'makebetterjpegs-runtime';
+      phase: 'load-started' | 'asset-fetched' | 'load-ready' | 'load-failed'
+        | 'operation-started' | 'operation-completed' | 'operation-failed' | 'instance-released';
+      operation?: string;
+      memoryBytes?: number;
+      message?: string;
+    } & RuntimeAssetBaseEvent)
+  | ({
       type: 'jpegli-loader-started';
       hasGlobalFactory: boolean | null;
     } & RuntimeAssetBaseEvent)
@@ -1471,6 +1479,17 @@ function buildRuntimeAssetDiagnosticsInput(event: RuntimeAssetDiagnosticsEvent):
     errorCategory: event.errorCategory,
   });
   switch (event.type) {
+    case 'makebetterjpegs-runtime':
+      return {
+        category: event.phase.endsWith('failed') ? 'error' : 'runtime',
+        name: `makebetterjpegs-${event.phase}`,
+        severity: event.phase.endsWith('failed') ? 'error' : 'info',
+        context: mergeNormalizedContext(baseContext, {
+          operation: truncateString(event.operation),
+          memoryBytes: event.memoryBytes,
+          message: truncateString(event.message),
+        }),
+      };
     case 'jpegli-loader-started':
       return {
         category: 'runtime',
