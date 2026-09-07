@@ -6,6 +6,44 @@ A vibe coded PWA for creating HDR Gain Map JPEG images.
 
 Access the live version here to process your photos: [MakeBetterJPEGs.com](https://makebetterjpegs.com/)
 
+## Local development
+
+JPEG encoding/decoding, PNG/TIFF/WebP decoding, and Ultra HDR container operations
+use the Rust [makebetterjpegs](https://github.com/sturmen/makebetterjpegs-rs) engine.
+The build expects that checkout at `../makebetterjpegs`; set
+`MAKEBETTERJPEGS_SOURCE` to use another location. The sibling source is never edited.
+The tested revision is recorded in [the refactor log](docs/makebetterjpegs-refactor.md).
+
+Requirements: Node.js 22.18+, Rust 1.93+, the `wasm32-unknown-unknown` Rust target,
+and a `wasm-bindgen` CLI matching the engine's Cargo.lock (currently 0.2.122).
+Set `WASM_BINDGEN` to that executable; otherwise the build uses the engine's
+`target/wasm-smoke/wasm-bindgen-cli-<version>/bin/wasm-bindgen` installation.
+Populate the locked Cargo cache once with `cargo fetch --locked` in the engine
+checkout. Subsequent engine builds use `--locked --offline`.
+
+```sh
+npm ci
+npm run build
+npm run preview -- --host 0.0.0.0
+npm test
+npm run typecheck
+npm run test:integration:jpegli-determinism
+npm run test:integration:heic-real
+```
+
+`npm run build` generates the local `@makebetterjpegs/engine` package before
+building the app. For the dev server, run `npm run build:engine` first.
+`npm run build:wasm` separately rebuilds the retained packed HDR encoder and
+lossless JPEG rotation runtime using Emscripten and the git submodules.
+GMNet inference, HEIF decoding, packed HDR input, and lossless rotation keep
+their existing implementations where the Rust WASM API lacks equivalent behavior.
+
+The engine declares `GPL-3.0-or-later`; its [license](public/licenses/makebetterjpegs.txt)
+is included in the built site at `licenses/makebetterjpegs.txt`. The app's MIT
+notice does not replace dependency licenses. The binding overlay and progressive
+JPEG compatibility patch are tracked in `engine/`; generated build metadata
+records the upstream revision and WASM SHA-256.
+
 ## What is HDR?
 
 | HDR | SDR |
@@ -44,10 +82,10 @@ flowchart TB
         S7 --> S10["GMNet provider chain: WASM only"]
         S9 --> S11["Provider verify + smoke-run inference"]
         S10 --> S11
-        S11 --> S12["JPEGli bootstrap"]
+        S11 --> S12["Shared makebetterjpegs engine bootstrap"]
         S12 --> S13{"Startup success?"}
         S13 -->|"no"| S4
-        S13 -->|"yes"| S14["Post-update warmup: JPEGli + libultrahdr"]
+        S13 -->|"yes"| S14["Post-update warmup: shared compiled engine"]
         S14 --> S15["Lazy-load ImageProcessor UI"]
     end
 
@@ -72,7 +110,7 @@ flowchart TB
 
     subgraph P["processing-core routes"]
         direction TB
-        P0["processImage: telemetry, libultrahdr load, source EXIF, orientation"] --> P1{"Preprocess by input type"}
+        P0["processImage: telemetry, shared engine, source EXIF, orientation"] --> P1{"Preprocess by input type"}
         P1 -->|"HIF (.hif)"| P2["Decode PQ/HLG HDR-intent via processHeifHdr"]
         P1 -->|"HEIC/HEIF with native gain map (discardGainMap=false)"| P3["Decode SDR + preserved gain map + source metadata"]
         P1 -->|"HEIC/HEIF without gain map or discardGainMap=true"| P4["Decode SDR raster"]

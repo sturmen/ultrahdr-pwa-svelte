@@ -318,15 +318,6 @@ describe('UHDREncoder Class', () => {
     await expect(encoder.init()).rejects.toThrow('Failed to create WASM encoder');
   });
 
-  it('should throw error when setting compressed base image before init', async () => {
-    const { UHDREncoder } = await import('../ultrahdr-wasm.js');
-    const encoder = new UHDREncoder();
-
-    const jpegData = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
-
-    expect(() => encoder.setCompressedBaseImage(jpegData)).toThrow('Encoder not initialized');
-  });
-
   it('should destroy encoder and release resources', async () => {
     const { UHDREncoder } = await import('../ultrahdr-wasm.js');
     const encoder = new UHDREncoder();
@@ -378,93 +369,6 @@ describe('UHDREncoder Class', () => {
     const { UHDREncoder } = await import('../ultrahdr-wasm.js');
     const encoder = new UHDREncoder();
     expect(() => encoder.setExifData(new Uint8Array([1, 2, 3]))).toThrow('Encoder not initialized');
-  });
-
-  it('reuses the compressed base-image upload buffer across same-sized calls', async () => {
-    const { UHDREncoder } = await import('../ultrahdr-wasm.js');
-    const encoder = new UHDREncoder();
-    await encoder.init();
-
-    mockModule._malloc.mockReturnValueOnce(0x3000);
-
-    encoder.setCompressedBaseImage(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]));
-    encoder.setCompressedBaseImage(new Uint8Array([0xff, 0xd8, 0xff, 0xdb]));
-
-    expect(mockModule._malloc).toHaveBeenCalledTimes(1);
-    expect(mockModule._free).not.toHaveBeenCalledWith(0x3000);
-    expect(mockModule._wasm_enc_set_compressed_base_image).toHaveBeenNthCalledWith(
-      2,
-      mockEncoderHandle,
-      0x3000,
-      4,
-      4,
-    );
-  });
-
-  it('reuses compressed gain-map upload and metadata buffers across same-sized calls', async () => {
-    const { UHDREncoder } = await import('../ultrahdr-wasm.js');
-    const encoder = new UHDREncoder();
-    await encoder.init();
-
-    mockModule._malloc
-      .mockReturnValueOnce(0x3800)
-      .mockReturnValueOnce(0x3900);
-
-    const metadata = {
-      gainMapMax: [1, 1, 1],
-      gainMapMin: [1, 1, 1],
-      gamma: [1, 1, 1],
-      offsetSdr: [0, 0, 0],
-      offsetHdr: [0, 0, 0],
-      hdrCapacityMin: 1,
-      hdrCapacityMax: 1,
-    };
-
-    encoder.setCompressedGainMapImage(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), metadata);
-    encoder.setCompressedGainMapImage(new Uint8Array([0xff, 0xd8, 0xff, 0xdb]), metadata);
-
-    expect(mockModule._malloc).toHaveBeenCalledTimes(2);
-    expect(mockModule._free).not.toHaveBeenCalledWith(0x3800);
-    expect(mockModule._free).not.toHaveBeenCalledWith(0x3900);
-    expect(mockModule._wasm_enc_set_gainmap).toHaveBeenNthCalledWith(
-      2,
-      mockEncoderHandle,
-      0x3800,
-      4,
-      1,
-      4,
-      0x3900,
-    );
-  });
-
-  it('frees reusable upload buffers on destroy', async () => {
-    const { UHDREncoder } = await import('../ultrahdr-wasm.js');
-    const encoder = new UHDREncoder();
-    await encoder.init();
-
-    mockModule._malloc
-      .mockReturnValueOnce(0x4000)
-      .mockReturnValueOnce(0x4100)
-      .mockReturnValueOnce(0x4200);
-
-    const metadata = {
-      gainMapMax: [1, 1, 1],
-      gainMapMin: [1, 1, 1],
-      gamma: [1, 1, 1],
-      offsetSdr: [0, 0, 0],
-      offsetHdr: [0, 0, 0],
-      hdrCapacityMin: 1,
-      hdrCapacityMax: 1,
-    };
-
-    encoder.setCompressedBaseImage(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]));
-    encoder.setCompressedGainMapImage(new Uint8Array([0xff, 0xd8, 0xff, 0xdb]), metadata);
-
-    encoder.destroy();
-
-    expect(mockModule._free).toHaveBeenCalledWith(0x4000);
-    expect(mockModule._free).toHaveBeenCalledWith(0x4100);
-    expect(mockModule._free).toHaveBeenCalledWith(0x4200);
   });
 
   it('should map HDR-intent image metadata to API-0 RGBA1010102 BT2100/PQ/FULL arguments', async () => {

@@ -867,12 +867,12 @@ export async function initializeRuntime({
 
   await runStep({
     stepId: 'jpegli-bootstrap',
-    runningNote: 'Bootstrapping JPEGli runtime...',
-    successNote: 'JPEGli runtime ready.',
+    runningNote: 'Loading image codecs...',
+    successNote: 'Image codecs ready.',
     onProgress,
     runtime,
     errorCode: RUNTIME_INIT_ERROR_CODES.JPEGLI_BOOTSTRAP_FAILED,
-    userMessage: 'JPEGli runtime failed to initialize.',
+    userMessage: 'Image codecs failed to initialize.',
     fn: async () => {
       let attempt = 1;
       let repairAttempted = false;
@@ -924,8 +924,8 @@ export async function initializeRuntime({
           throw createInitializationError({
             errorCode: RUNTIME_INIT_ERROR_CODES.JPEGLI_BOOTSTRAP_FAILED,
             stepId: 'jpegli-bootstrap',
-            message: initialError?.message || 'JPEGli runtime failed to initialize.',
-            userMessage: 'JPEGli runtime failed to initialize.',
+            message: initialError?.message || 'Image codecs failed to initialize.',
+            userMessage: 'Image codecs failed to initialize.',
             diagnostics: {
               offlineStartup,
               repairAttempted,
@@ -987,8 +987,8 @@ export async function initializeRuntime({
           throw createInitializationError({
             errorCode: RUNTIME_INIT_ERROR_CODES.JPEGLI_BOOTSTRAP_FAILED,
             stepId: 'jpegli-bootstrap',
-            message: repairError?.message || initialError?.message || 'JPEGli runtime failed to initialize.',
-            userMessage: 'JPEGli runtime failed to initialize after bundle repair.',
+            message: repairError?.message || initialError?.message || 'Image codecs failed to initialize.',
+            userMessage: 'Image codecs failed to initialize after bundle repair.',
             diagnostics: {
               offlineStartup,
               repairAttempted,
@@ -1046,8 +1046,8 @@ export async function initializeRuntime({
           throw createInitializationError({
             errorCode: RUNTIME_INIT_ERROR_CODES.JPEGLI_BOOTSTRAP_FAILED,
             stepId: 'jpegli-bootstrap',
-            message: retryError?.message || initialError?.message || 'JPEGli runtime failed to initialize.',
-            userMessage: 'JPEGli runtime failed to initialize after bundle repair.',
+            message: retryError?.message || initialError?.message || 'Image codecs failed to initialize.',
+            userMessage: 'Image codecs failed to initialize after bundle repair.',
             diagnostics: {
               offlineStartup,
               repairAttempted,

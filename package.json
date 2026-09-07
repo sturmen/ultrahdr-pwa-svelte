@@ -10,7 +10,7 @@
     "build:engine": "node scripts/build-makebetterjpegs.ts",
     "build:app-version": "node scripts/build-app-version.ts",
     "build:runtime-bundle-manifest": "node scripts/build-runtime-bundle-manifest.ts",
-    "build:wasm": "node scripts/build-wasm.js",
+    "build:wasm": "node scripts/build-wasm.ts",
     "preview": "vite preview",
     "deploy": "npm run build:wasm && npm run build && gh-pages -d dist --cname makebetterjpegs.com",
     "test": "vitest run --config vite.config.test.ts",
@@ -30,7 +30,6 @@
   "type": "module",
   "dependencies": {
     "@makebetterjpegs/engine": "file:engine",
-    "fast-png": "^8.0.0",
     "jimp": "^1.6.0",
     "jszip": "^3.10.1",
     "libheif-js": "^1.19.8",
@@ -56,6 +55,7 @@
     "typescript": "^6.0.2",
     "vite-plugin-static-copy": "^3.3.0",
     "vitest": "^4.1.0",
-    "vitest-browser-svelte": "^2.1.0"
+    "vitest-browser-svelte": "^2.1.0",
+    "fast-png": "^8.0.0"
   }
 }

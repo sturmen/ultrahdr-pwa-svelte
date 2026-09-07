@@ -162,7 +162,7 @@
           data-testid="runtime-init-jpegli-bootstrap-blocked"
         >
           Repair the offline runtime bundle online, then retry initialization so
-          the JPEGli runtime can be bootstrapped before processing starts.
+          the image codecs can be loaded before processing starts.
         </p>
       {/if}
       <p class="hint">

@@ -50,9 +50,8 @@ describe('makebetterjpegs real WASM codec contract', () => {
   });
 
   it('preserves every scan when assembling progressive JPEG components', async () => {
-    const base = await encode_jpeg(32, 17, 95, false, (row: number, bytes: Uint8Array) => {
-      for (let i = 0; i < bytes.length; i += 4) bytes.set([(i + row) % 256, 91, 182, 255], i);
-    });
+    const base = new Uint8Array(await readFile('fixtures/progressive-sdr.jpg'));
+    expect(Buffer.from(base).includes(Buffer.from([0xff, 0xc2]))).toBe(true);
     const gain = await encode_jpeg(16, 8, 95, true, (_row: number, bytes: Uint8Array) => bytes.fill(128));
     const source = extract_ultrahdr(new Uint8Array(await readFile('fixtures/test_hdr_jpeg_gainmap.jpg')));
     try {

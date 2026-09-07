@@ -60,6 +60,29 @@ describe('Ultra HDR dependency adapter', () => {
     expect(getRecordedDiagnosticsEvents().some(event => event.name === 'makebetterjpegs-operation-failed')).toBe(true);
   });
 
+  it('rejects a version-only gain-map stub instead of preserving fabricated neutral metadata', async () => {
+    const { assembleUltraHdr, extractUltraHdr, isUltraHdr } = await import('../makebetterjpegs-codecs.ts');
+    const source = await extractUltraHdr(readFileSync('fixtures/test_hdr_jpeg_gainmap.jpg'));
+    const output = await assembleUltraHdr(source.baseJpegBytes, source.gainMapJpegBytes, source.gainMapMetadata);
+    // Equal-length substitutions keep MPF offsets and both JPEG images intact.
+    const stub = Buffer.from(Buffer.from(output).toString('latin1')
+      .replaceAll('hdrgm:GainMapMax', 'hdrgm:XainMapMax')
+      .replaceAll('hdrgm:HDRCapacityMax', 'hdrgm:XDRCapacityMax')
+      .replaceAll('urn:iso:std:iso:ts:21496', 'xrn:iso:std:iso:ts:21496'), 'latin1');
+    expect(await isUltraHdr(stub)).toBe(true);
+    await expect(extractUltraHdr(stub).then(() => undefined)).rejects.toThrow(/metadata/i);
+  });
+
+  it('preserves explicitly encoded zero-boost parameters', async () => {
+    const { assembleUltraHdr, extractUltraHdr } = await import('../makebetterjpegs-codecs.ts');
+    const source = await extractUltraHdr(readFileSync('fixtures/test_hdr_jpeg_gainmap.jpg'));
+    const metadata = { ...buildGainMapMetadata(1), offsetSdr: [0.125, 0.125, 0.125] };
+    const output = await assembleUltraHdr(source.baseJpegBytes, source.gainMapJpegBytes, metadata);
+    expect((await extractUltraHdr(output)).gainMapMetadata).toMatchObject({
+      gainMapMax: [1, 1, 1], hdrCapacityMax: 1, offsetSdr: [0.125, 0.125, 0.125],
+    });
+  });
+
   it('assembles the processing pipeline output without loading the native HDR encoder', async () => {
     const { compressImages } = await import('../processing-core.ts');
     const data = new ImageData(new Uint8ClampedArray(32 * 16 * 4).fill(127), 32, 16);

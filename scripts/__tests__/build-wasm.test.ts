@@ -8,7 +8,7 @@ import {
   isStrictBuildMode,
   resolveBuildFailureStrategy,
   writeWasmVersionMetadata,
-} from '../build-wasm.js';
+} from '../build-wasm.ts';
 
 const tempRoots = [];
 
@@ -44,23 +44,17 @@ describe('build-wasm version metadata', () => {
     const tempDir = makeTempDir();
     const jsPath = path.join(tempDir, 'ultrahdr_wasm.js');
     const wasmPath = path.join(tempDir, 'ultrahdr_wasm.wasm');
-    const jpegliJsPath = path.join(tempDir, 'jpegli_wasm.js');
-    const jpegliWasmPath = path.join(tempDir, 'jpegli_wasm.wasm');
     const jpegtranJsPath = path.join(tempDir, 'jpegtran_wasm.js');
     const jpegtranWasmPath = path.join(tempDir, 'jpegtran_wasm.wasm');
 
     fs.writeFileSync(jsPath, 'console.log("wrapper");\n', 'utf8');
     fs.writeFileSync(wasmPath, Buffer.from([0x00, 0x61, 0x73, 0x6d]));
-    fs.writeFileSync(jpegliJsPath, 'console.log("jpegli");\n', 'utf8');
-    fs.writeFileSync(jpegliWasmPath, Buffer.from([0x00, 0x61, 0x73, 0x6d]));
     fs.writeFileSync(jpegtranJsPath, 'console.log("jpegtran");\n', 'utf8');
     fs.writeFileSync(jpegtranWasmPath, Buffer.from([0x00, 0x61, 0x73, 0x6d]));
 
     const tokenA = computeWasmAssetVersionFromFiles([
       wasmPath,
       jsPath,
-      jpegliJsPath,
-      jpegliWasmPath,
       jpegtranJsPath,
       jpegtranWasmPath,
     ]);
@@ -75,8 +69,6 @@ describe('build-wasm version metadata', () => {
     const metadataPath = path.join(tempDir, '.wasm-version.json');
     fs.writeFileSync(path.join(tempDir, 'ultrahdr_wasm.js'), 'console.log("a");\n', 'utf8');
     fs.writeFileSync(path.join(tempDir, 'ultrahdr_wasm.wasm'), Buffer.from([1, 2, 3, 4]));
-    fs.writeFileSync(path.join(tempDir, 'jpegli_wasm.js'), 'console.log("b");\n', 'utf8');
-    fs.writeFileSync(path.join(tempDir, 'jpegli_wasm.wasm'), Buffer.from([5, 6, 7, 8]));
     fs.writeFileSync(path.join(tempDir, 'jpegtran_wasm.js'), 'console.log("c");\n', 'utf8');
     fs.writeFileSync(path.join(tempDir, 'jpegtran_wasm.wasm'), Buffer.from([9, 10, 11, 12]));
 
@@ -88,8 +80,6 @@ describe('build-wasm version metadata', () => {
     expect(parsed.files).toEqual([
       'ultrahdr_wasm.js',
       'ultrahdr_wasm.wasm',
-      'jpegli_wasm.js',
-      'jpegli_wasm.wasm',
       'jpegtran_wasm.js',
       'jpegtran_wasm.wasm',
     ]);
@@ -125,13 +115,13 @@ describe('ultrahdr wasm dimension guard', () => {
   });
 
   it('pins CMake policy minimum when configuring jpegtran wasm build', () => {
-    const scriptPath = path.resolve(process.cwd(), 'scripts/build-jpegtran-wasm.js');
+    const scriptPath = path.resolve(process.cwd(), 'scripts/build-jpegtran-wasm.ts');
     const scriptContent = fs.readFileSync(scriptPath, 'utf8');
     expect(scriptContent).toMatch(/CMAKE_POLICY_VERSION_MINIMUM=3\.5/);
   });
 
   it('retries jpegtran wasm build after clearing emscripten cache on failure', () => {
-    const scriptPath = path.resolve(process.cwd(), 'scripts/build-jpegtran-wasm.js');
+    const scriptPath = path.resolve(process.cwd(), 'scripts/build-jpegtran-wasm.ts');
     const scriptContent = fs.readFileSync(scriptPath, 'utf8');
     expect(scriptContent).toMatch(/emcc --clear-cache/);
     expect(scriptContent).toMatch(/Retrying jpegtran WASM build/);
@@ -147,7 +137,7 @@ describe('ultrahdr wasm dimension guard', () => {
   });
 
   it('passes UHDR_BUILD_DEPS=1 to emcmake configure to avoid host JPEG dependency failures', () => {
-    const scriptPath = path.resolve(process.cwd(), 'scripts/build-wasm.js');
+    const scriptPath = path.resolve(process.cwd(), 'scripts/build-wasm.ts');
     const scriptContent = fs.readFileSync(scriptPath, 'utf8');
     expect(scriptContent).toMatch(/-DUHDR_BUILD_DEPS=1/);
   });

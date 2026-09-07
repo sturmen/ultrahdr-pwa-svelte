@@ -250,6 +250,9 @@ function isMonochrome(imageData, tolerance = 5) {
 }
 
 global.fetch = async (url) => {
+  if (url.toString().includes('libheif-bundle.mjs')) {
+    return new Response(fs.readFileSync('node_modules/libheif-js/libheif-wasm/libheif-bundle.mjs'));
+  }
   if (url.toString().includes('libheif.wasm')) {
     const wasmPath = path.resolve(process.cwd(), 'node_modules/libheif-js/libheif-wasm/libheif.wasm');
     const assetsWasm = path.resolve(process.cwd(), 'assets', 'libheif.wasm');
@@ -413,6 +416,9 @@ const server = await createServer(config);
 const originalFetch = global.fetch;
 
 global.fetch = async (url) => {
+  if (url.toString().includes('libheif-bundle.mjs')) {
+    return new Response(fs.readFileSync('node_modules/libheif-js/libheif-wasm/libheif-bundle.mjs'));
+  }
   if (url.toString().includes('libheif.wasm')) {
     const wasmPath = path.resolve(process.cwd(), 'node_modules/libheif-js/libheif-wasm/libheif.wasm');
     const assetsWasm = path.resolve(process.cwd(), 'assets', 'libheif.wasm');

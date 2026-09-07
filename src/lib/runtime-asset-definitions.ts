@@ -45,30 +45,6 @@ export const ULTRAHDR_WASM_BINARY_ASSET = createRuntimeAssetDescriptor({
   manifestRequired: true,
 });
 
-export const JPEGLI_WASM_SCRIPT_ASSET = createRuntimeAssetDescriptor({
-  id: 'jpegli-wasm-js',
-  path: 'assets/jpegli_wasm.js',
-  sourcePath: 'public/assets/jpegli_wasm.js',
-  bundleCacheName: 'uhdr-wasm-assets-runtime-bundle',
-  cacheKey: 'wasmAssets',
-  kind: 'runtime-script',
-  versionKind: 'wasm',
-  responseKind: 'text',
-  manifestRequired: true,
-});
-
-export const JPEGLI_WASM_BINARY_ASSET = createRuntimeAssetDescriptor({
-  id: 'jpegli-wasm-bin',
-  path: 'assets/jpegli_wasm.wasm',
-  sourcePath: 'public/assets/jpegli_wasm.wasm',
-  bundleCacheName: 'uhdr-wasm-assets-runtime-bundle',
-  cacheKey: 'wasmAssets',
-  kind: 'wasm',
-  versionKind: 'wasm',
-  responseKind: 'arrayBuffer',
-  manifestRequired: true,
-});
-
 export const JPEGTRAN_WASM_SCRIPT_ASSET = createRuntimeAssetDescriptor({
   id: 'jpegtran-wasm-js',
   path: 'assets/jpegtran_wasm.js',
@@ -242,8 +218,6 @@ export const REQUIRED_RUNTIME_ASSET_DESCRIPTORS: readonly RuntimeAssetDescriptor
   MAKEBETTERJPEGS_WASM_ASSET,
   ULTRAHDR_WASM_SCRIPT_ASSET,
   ULTRAHDR_WASM_BINARY_ASSET,
-  JPEGLI_WASM_SCRIPT_ASSET,
-  JPEGLI_WASM_BINARY_ASSET,
   JPEGTRAN_WASM_SCRIPT_ASSET,
   JPEGTRAN_WASM_BINARY_ASSET,
   LIBHEIF_BUNDLE_SCRIPT_ASSET,

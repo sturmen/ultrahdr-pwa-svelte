@@ -37,8 +37,8 @@ describe('runtime-assets', () => {
     const runtimeAssets = await import('../runtime-assets.ts');
     const descriptors = await import('../runtime-asset-definitions.ts');
 
-    expect(runtimeAssets.resolveRuntimeAssetUrl(descriptors.JPEGLI_WASM_BINARY_ASSET))
-      .toBe('/assets/jpegli_wasm.wasm?v=test-wasm-version');
+    expect(runtimeAssets.resolveRuntimeAssetUrl(descriptors.MAKEBETTERJPEGS_WASM_ASSET))
+      .toBe('/assets/makebetterjpegs_bg.wasm?v=test-app-version');
   });
 
   it('fetches runtime asset buffers from Cache Storage when network fetch fails', async () => {
@@ -56,12 +56,12 @@ describe('runtime-assets', () => {
     const runtimeAssets = await import('../runtime-assets.ts');
     const descriptors = await import('../runtime-asset-definitions.ts');
 
-    const result = await runtimeAssets.fetchRuntimeAssetBuffer(descriptors.JPEGLI_WASM_BINARY_ASSET);
+    const result = await runtimeAssets.fetchRuntimeAssetBuffer(descriptors.MAKEBETTERJPEGS_WASM_ASSET);
 
     expect(result.cacheSource).toBe('cache');
     expect(Array.from(new Uint8Array(result.asset))).toEqual([1, 2, 3, 4]);
     expect(globalThis.caches?.match).toHaveBeenCalledWith(
-      'https://ultrahdr.invalid/assets/jpegli_wasm.wasm?v=test-wasm-version',
+      'https://ultrahdr.invalid/assets/makebetterjpegs_bg.wasm?v=test-app-version',
     );
   });
 
@@ -70,7 +70,7 @@ describe('runtime-assets', () => {
     const descriptors = await import('../runtime-asset-definitions.ts');
     const cacheNames = buildRuntimeBundleCacheNames('asset-version-123');
 
-    expect(runtimeAssets.getRuntimeAssetCacheName(descriptors.JPEGLI_WASM_BINARY_ASSET, cacheNames))
+    expect(runtimeAssets.getRuntimeAssetCacheName(descriptors.MAKEBETTERJPEGS_WASM_ASSET, cacheNames))
       .toBe(cacheNames.wasmAssets);
     expect(runtimeAssets.getRuntimeAssetCacheName(descriptors.LIBHEIF_WASM_BINARY_ASSET, cacheNames))
       .toBe(cacheNames.libheifAssets);

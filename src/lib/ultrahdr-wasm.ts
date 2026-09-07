@@ -3,7 +3,6 @@ import type {
   HdrIntentColorRange,
   HdrIntentColorTransfer,
 } from './processing-types.js';
-import type { GainMapMetadata } from './gain-map-metadata.js';
 import {
   fetchRuntimeAssetBuffer,
   fetchRuntimeAssetText,
@@ -16,11 +15,7 @@ import {
 } from './runtime-asset-definitions.ts';
 
 type HdrIntentFormat = 'rgba1010102' | 'rgbaf16' | 'p010';
-type ReusableBufferName =
-  | 'compressedBase'
-  | 'compressedGainMap'
-  | 'compressedGainMapMetadata'
-  | 'hdrIntentImage';
+type ReusableBufferName = 'hdrIntentImage';
 
 interface RuntimeGlobal {
   UHDREncoderModule?: unknown;
@@ -50,27 +45,7 @@ interface WasmModule {
   _wasm_create_encoder(): number;
   _wasm_release_encoder(encoder: number): void;
   _wasm_reset_encoder(encoder: number): void;
-  _wasm_enc_set_sdr_image(
-    encoder: number,
-    dataPtr: number,
-    width: number,
-    height: number,
-    stride: number,
-  ): number;
-  _wasm_enc_set_compressed_base_image(
-    encoder: number,
-    dataPtr: number,
-    size: number,
-    capacity: number,
-  ): number;
   _wasm_enc_set_exif_data(encoder: number, dataPtr: number, size: number, capacity: number): number;
-  _wasm_enc_set_hdr_image(
-    encoder: number,
-    dataPtr: number,
-    width: number,
-    height: number,
-    stride: number,
-  ): number;
   _wasm_enc_set_hdr_intent_image(
     encoder: number,
     dataPtr: number,
@@ -82,30 +57,10 @@ interface WasmModule {
     ctCode: number,
     rangeCode: number,
   ): number;
-  _wasm_enc_set_gainmap(
-    encoder: number,
-    dataPtr: number,
-    width: number,
-    height: number,
-    stride: number,
-    metaPtr: number,
-  ): number;
-  _wasm_enc_add_effect_rotate(encoder: number, degrees: number): number;
   _wasm_encode(encoder: number, quality: number): number;
   _wasm_get_encoded_data(encoder: number, sizePtr: number): number;
   _wasm_free_encoded_data(encoder: number, dataPtr: number | null): void;
   _wasm_get_error_message(encoder: number): number;
-  _wasm_is_uhdr_image(dataPtr: number, size: number): number;
-  _wasm_create_decoder(): number;
-  _wasm_release_decoder(decoder: number): void;
-  _wasm_dec_set_image(decoder: number, dataPtr: number, size: number): number;
-  _wasm_dec_probe(decoder: number): number;
-  _wasm_dec_get_gainmap_metadata(decoder: number, metaPtr: number): number;
-  _wasm_dec_get_gainmap_image(decoder: number, sizePtr: number): number;
-  _wasm_dec_get_base_image(decoder: number, sizePtr: number): number;
-  _wasm_dec_get_gainmap_dimensions(decoder: number, widthPtr: number, heightPtr: number): number;
-  _wasm_dec_add_effect_rotate(decoder: number, degrees: number): number;
-  _wasm_dec_get_error_message(decoder: number): number;
 }
 
 type WasmFactory = (options: WasmFactoryOptions) => Promise<WasmModule>;
@@ -121,10 +76,6 @@ export interface HdrIntentImageDescriptor {
   cg?: HdrIntentColorGamut;
   ct?: HdrIntentColorTransfer;
   range?: HdrIntentColorRange;
-}
-
-export interface UhdrDecoderGainMapMetadata extends GainMapMetadata {
-  useBaseCg: boolean;
 }
 
 export interface WasmStatus {
@@ -335,9 +286,6 @@ export class UHDREncoder {
   private _encoder: number | null = null;
   private _allocatedMemory: number[] = [];
   private _reusableBuffers: Record<ReusableBufferName, ReusableBuffer | null> = {
-    compressedBase: null,
-    compressedGainMap: null,
-    compressedGainMapMetadata: null,
     hdrIntentImage: null,
   };
   private _initialized = false;
@@ -356,40 +304,6 @@ export class UHDREncoder {
 
   isInitialized(): boolean {
     return this._initialized && this._encoder !== null;
-  }
-
-  setSDRImage(data: ImageData | Uint8Array, width: number, height: number, stride = 0): void {
-    const encoder = this.requireEncoder();
-    const module = getWasmModule();
-    const allocation = this._allocateImageData(data, width, height, stride, 'SDR');
-
-    try {
-      console.log(
-        `[WASM] JS Calling setSDRImage: ptr=${allocation.dataPtr}, w=${width}, h=${height}, stride=${allocation.stride}, HEAP=${module.HEAPU8.byteLength}`,
-      );
-      const result = module._wasm_enc_set_sdr_image(
-        encoder,
-        allocation.dataPtr,
-        width,
-        height,
-        allocation.stride,
-      );
-      this._checkResult(result, 'Failed to set SDR image');
-    } finally {
-      this._freeMemory(allocation.dataPtr);
-    }
-  }
-
-  setCompressedBaseImage(data: Uint8Array): void {
-    const encoder = this.requireEncoder();
-    const module = getWasmModule();
-    const size = data.length;
-    const { ptr, capacity } = this._ensureReusableBuffer('compressedBase', size, 'compressed base image');
-    new Uint8Array(module.HEAPU8.buffer).set(data, ptr);
-
-    console.log(`[WASM] JS Calling setCompressedBaseImage: ptr=${ptr}, size=${size}`);
-    const result = module._wasm_enc_set_compressed_base_image(encoder, ptr, size, capacity);
-    this._checkResult(result, 'Failed to set compressed base image');
   }
 
   setExifData(exifPayload: Uint8Array): void {
@@ -412,25 +326,6 @@ export class UHDREncoder {
       this._checkResult(result, 'Failed to set EXIF payload');
     } finally {
       module._free(ptr);
-    }
-  }
-
-  setHDRImage(data: ImageData | Uint8Array, width: number, height: number, stride = 0): void {
-    const encoder = this.requireEncoder();
-    const module = getWasmModule();
-    const allocation = this._allocateImageData(data, width, height, stride, 'HDR');
-
-    try {
-      const result = module._wasm_enc_set_hdr_image(
-        encoder,
-        allocation.dataPtr,
-        width,
-        height,
-        allocation.stride,
-      );
-      this._checkResult(result, 'Failed to set HDR image');
-    } finally {
-      this._freeMemory(allocation.dataPtr);
     }
   }
 
@@ -503,78 +398,6 @@ export class UHDREncoder {
       rangeCode,
     );
     this._checkResult(result, 'Failed to set HDR intent image');
-  }
-
-  setGainMapImage(
-    data: ImageData | Uint8Array,
-    metadata: GainMapMetadata,
-    width: number,
-    height: number,
-    stride = 0,
-  ): void {
-    const encoder = this.requireEncoder();
-    if (!metadata) {
-      throw new Error('Gain map metadata is required');
-    }
-
-    const module = getWasmModule();
-    const allocation = this._allocateImageData(data, width, height, stride, 'GainMap');
-
-    try {
-      const metaPtr = module._malloc(23 * 4);
-      if (!metaPtr) {
-        this._freeMemory(allocation.dataPtr);
-        throw new Error('Failed to allocate metadata memory');
-      }
-
-      try {
-        const metaArray = new Float32Array(module.HEAPU8.buffer, metaPtr, 23);
-        this.writeGainMapMetadata(metaArray, metadata);
-
-        const result = module._wasm_enc_set_gainmap(
-          encoder,
-          allocation.dataPtr,
-          width,
-          height,
-          allocation.stride,
-          metaPtr,
-        );
-        this._checkResult(result, 'Failed to set gain map image');
-      } finally {
-        module._free(metaPtr);
-      }
-    } finally {
-      this._freeMemory(allocation.dataPtr);
-    }
-  }
-
-  setCompressedGainMapImage(data: Uint8Array, metadata: GainMapMetadata): void {
-    const encoder = this.requireEncoder();
-    if (!metadata) {
-      throw new Error('Gain map metadata is required');
-    }
-
-    const module = getWasmModule();
-    const size = data.length;
-    const { ptr } = this._ensureReusableBuffer('compressedGainMap', size, 'compressed gain map image');
-    new Uint8Array(module.HEAPU8.buffer).set(data, ptr);
-
-    const { ptr: metaPtr } = this._ensureReusableBuffer(
-      'compressedGainMapMetadata',
-      23 * 4,
-      'compressed gain map metadata',
-    );
-    const metaArray = new Float32Array(module.HEAPU8.buffer, metaPtr, 23);
-    this.writeGainMapMetadata(metaArray, metadata);
-
-    const result = module._wasm_enc_set_gainmap(encoder, ptr, size, 1, size, metaPtr);
-    this._checkResult(result, 'Failed to set compressed gain map image');
-  }
-
-  addEffectRotate(degrees: number): void {
-    const encoder = this.requireEncoder();
-    const result = getWasmModule()._wasm_enc_add_effect_rotate(encoder, degrees);
-    this._checkResult(result, 'Failed to add rotate effect');
   }
 
   encode(quality = 90): void {
@@ -658,18 +481,6 @@ export class UHDREncoder {
       throw new Error('Encoder not initialized. Call init() first.');
     }
     return this._encoder;
-  }
-
-  private writeGainMapMetadata(target: Float32Array, metadata: GainMapMetadata): void {
-    for (let index = 0; index < 3; index += 1) {
-      target[index * 7] = metadata.gainMapMax?.[index] ?? 1.0;
-      target[index * 7 + 3] = metadata.gainMapMin?.[index] ?? 1.0;
-      target[index * 7 + 6] = metadata.gamma?.[index] ?? 1.0;
-      target[index * 7 + 4] = metadata.offsetSdr?.[index] ?? 0.0;
-      target[index * 7 + 5] = metadata.offsetHdr?.[index] ?? 0.0;
-    }
-    target[21] = metadata.hdrCapacityMin ?? 1.0;
-    target[22] = metadata.hdrCapacityMax ?? 1.0;
   }
 
   private _allocateImageData(
@@ -770,9 +581,6 @@ export class UHDREncoder {
   private _freeReusableBuffers(): void {
     const module = getWasmModule();
     const keys: ReusableBufferName[] = [
-      'compressedBase',
-      'compressedGainMap',
-      'compressedGainMapMetadata',
       'hdrIntentImage',
     ];
 
@@ -821,201 +629,6 @@ export function getStatus(): WasmStatus {
     module: _wasmModule,
     error: _wasmLoadError,
   };
-}
-
-export async function isUhdrImage(data: Uint8Array): Promise<boolean> {
-  await loadWasmModule();
-  const module = getWasmModule();
-  const size = data.length;
-  const ptr = module._malloc(size);
-  if (!ptr) {
-    return false;
-  }
-
-  try {
-    new Uint8Array(module.HEAPU8.buffer).set(data, ptr);
-    return module._wasm_is_uhdr_image(ptr, size) === 1;
-  } finally {
-    module._free(ptr);
-  }
-}
-
-export class UHDRDecoder {
-  private _decoder: number | null = null;
-  private _initialized = false;
-  private _currentImagePtr: number | null = null;
-
-  async init(): Promise<void> {
-    await loadWasmModule();
-    this._decoder = getWasmModule()._wasm_create_decoder();
-    if (!this._decoder) {
-      throw new Error('Failed to create WASM decoder');
-    }
-    this._initialized = true;
-  }
-
-  setImage(data: Uint8Array): void {
-    const decoder = this.requireDecoder();
-    const module = getWasmModule();
-
-    if (this._currentImagePtr) {
-      module._free(this._currentImagePtr);
-      this._currentImagePtr = null;
-    }
-
-    const size = data.length;
-    const ptr = module._malloc(size);
-    if (!ptr) {
-      throw new Error('Failed to allocate memory for image');
-    }
-
-    new Uint8Array(module.HEAPU8.buffer).set(data, ptr);
-    this._currentImagePtr = ptr;
-
-    const result = module._wasm_dec_set_image(decoder, ptr, size);
-    try {
-      this._checkResult(result, 'Failed to set decoder image');
-    } catch (error) {
-      module._free(ptr);
-      this._currentImagePtr = null;
-      throw error;
-    }
-  }
-
-  probe(): void {
-    const decoder = this.requireDecoder();
-    const result = getWasmModule()._wasm_dec_probe(decoder);
-    this._checkResult(result, 'Probe failed');
-  }
-
-  getGainMapMetadata(): UhdrDecoderGainMapMetadata {
-    const decoder = this.requireDecoder();
-    const module = getWasmModule();
-    const metaPtr = module._malloc(128);
-    if (!metaPtr) {
-      throw new Error('Failed to allocate memory for metadata');
-    }
-
-    try {
-      const result = module._wasm_dec_get_gainmap_metadata(decoder, metaPtr);
-      this._checkResult(result, 'Failed to get gainmap metadata');
-
-      const floatData = new Float32Array(module.HEAPU8.buffer, metaPtr, 17);
-      const intData = new Int32Array(module.HEAPU8.buffer, metaPtr + 17 * 4, 1);
-
-      return {
-        gainMapMax: [floatData[0], floatData[1], floatData[2]],
-        gainMapMin: [floatData[3], floatData[4], floatData[5]],
-        gamma: [floatData[6], floatData[7], floatData[8]],
-        offsetSdr: [floatData[9], floatData[10], floatData[11]],
-        offsetHdr: [floatData[12], floatData[13], floatData[14]],
-        hdrCapacityMin: floatData[15],
-        hdrCapacityMax: floatData[16],
-        useBaseCg: intData[0] !== 0,
-      };
-    } finally {
-      module._free(metaPtr);
-    }
-  }
-
-  getGainMapImage(): Uint8Array {
-    const decoder = this.requireDecoder();
-    const module = getWasmModule();
-    const sizePtr = module._malloc(4);
-    if (!sizePtr) {
-      throw new Error('Failed to allocate memory for size');
-    }
-
-    try {
-      const dataPtr = module._wasm_dec_get_gainmap_image(decoder, sizePtr);
-      const size = module.getValue(sizePtr, 'i32');
-      if (!dataPtr || size <= 0) {
-        throw new Error('No gain map image available');
-      }
-      return new Uint8Array(module.HEAPU8.buffer.slice(dataPtr, dataPtr + size));
-    } finally {
-      module._free(sizePtr);
-    }
-  }
-
-  getBaseImage(): Uint8Array {
-    const decoder = this.requireDecoder();
-    const module = getWasmModule();
-    const sizePtr = module._malloc(4);
-    if (!sizePtr) {
-      throw new Error('Failed to allocate memory for size');
-    }
-
-    try {
-      const dataPtr = module._wasm_dec_get_base_image(decoder, sizePtr);
-      const size = module.getValue(sizePtr, 'i32');
-      if (!dataPtr || size <= 0) {
-        throw new Error('No base image available');
-      }
-      return new Uint8Array(module.HEAPU8.buffer.slice(dataPtr, dataPtr + size));
-    } finally {
-      module._free(sizePtr);
-    }
-  }
-
-  getGainMapDimensions(): { width: number; height: number } {
-    const decoder = this.requireDecoder();
-    const module = getWasmModule();
-    const widthPtr = module._malloc(4);
-    const heightPtr = module._malloc(4);
-    if (!widthPtr || !heightPtr) {
-      throw new Error('Failed to allocate memory for dimensions');
-    }
-
-    try {
-      const result = module._wasm_dec_get_gainmap_dimensions(decoder, widthPtr, heightPtr);
-      this._checkResult(result, 'Failed to get gainmap dimensions');
-      return {
-        width: module.getValue(widthPtr, 'i32'),
-        height: module.getValue(heightPtr, 'i32'),
-      };
-    } finally {
-      module._free(widthPtr);
-      module._free(heightPtr);
-    }
-  }
-
-  addEffectRotate(degrees: number): void {
-    const decoder = this.requireDecoder();
-    const result = getWasmModule()._wasm_dec_add_effect_rotate(decoder, degrees);
-    this._checkResult(result, 'Failed to add rotate effect');
-  }
-
-  destroy(): void {
-    const module = getWasmModule();
-    if (this._currentImagePtr) {
-      module._free(this._currentImagePtr);
-      this._currentImagePtr = null;
-    }
-    if (this._decoder) {
-      module._wasm_release_decoder(this._decoder);
-      this._decoder = null;
-    }
-    this._initialized = false;
-  }
-
-  private requireDecoder(): number {
-    if (!this._initialized || this._decoder === null) {
-      throw new Error('Decoder not initialized');
-    }
-    return this._decoder;
-  }
-
-  private _checkResult(result: number, message: string): void {
-    if (result === 0) {
-      return;
-    }
-
-    const module = getWasmModule();
-    const msgPtr = module._wasm_dec_get_error_message(this.requireDecoder());
-    const errorMsg = msgPtr ? module.UTF8ToString(msgPtr) : 'Unknown error';
-    throw new Error(`${message}: ${errorMsg} (code ${result})`);
-  }
 }
 
 export function cleanup(): void {

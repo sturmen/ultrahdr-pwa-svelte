@@ -49,7 +49,7 @@ export function buildJpegtranWasm() {
         console.warn(`Could not create cache symlink ${cacheOptPath} -> /opt:`, symlinkError);
     }
 
-    const execOptions = {
+    const execOptions: import('node:child_process').ExecSyncOptions = {
         cwd: BUILD_DIR_JPEGTRAN,
         stdio: 'inherit',
         env: {

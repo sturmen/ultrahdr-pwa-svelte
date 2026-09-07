@@ -2,6 +2,7 @@
 node_modules/
 .vscode/
 build/
+build-jpegli-wasm/
 playwright-report/
 .cache/
 engine/pkg/
@@ -11,8 +12,6 @@ engine/pkg/
 dist/
 libultrahdr/build/
 ultrahdr-wasm/build/
-jpegli-wasm/build/
-build-jpegli-wasm/
 *.o
 *.a
 *.so
@@ -28,3 +27,7 @@ test-results/
 .wasm-version.json
 .app-version.json
 public/models/runtime-bundle-manifest.json
+
+# Local browser validation artifacts
+.playwright-cli/
+output/

@@ -208,7 +208,7 @@ describe('runtime initialization', () => {
     const jpegliPassed = progressEvents.find(
       (event) => event.stepId === 'jpegli-bootstrap' && event.status === 'passed',
     );
-    expect(jpegliPassed?.note).toMatch(/jpegli/i);
+    expect(jpegliPassed?.note).toBe('Image codecs ready.');
 
     const persisted = JSON.parse(
       runtime.localStorage.getItem(DIAGNOSTICS_REPORTS_KEY) || '{"events":[]}',

@@ -11,9 +11,9 @@ GMNet inference as host responsibilities.
 
 - [x] Read both processing architectures and establish the baseline.
 - [x] Add a reproducible local dependency build and offline WASM loader.
-- [ ] Replace compatible raster/JPEG and compressed UltraHDR operations.
-- [ ] Remove superseded implementations and dependencies.
-- [ ] Verify real fixture output, memory ownership, offline loading, full tests,
+- [x] Replace compatible raster/JPEG and compressed UltraHDR operations.
+- [x] Remove superseded implementations and dependencies.
+- [x] Verify real fixture output, memory ownership, offline loading, full tests,
       type checking, build, and browser integration.
 
 ## Baseline
@@ -87,10 +87,68 @@ these contracts merely to delete more lines.
 - Retained the existing GContainer/legacy marker fallback: upstream requires
   MPF and cannot replace those compatibility paths without losing inputs.
 - Real progressive-JPEG tests reproduced upstream truncation after the first
-  scan. `engine/progressive-primary.patch` fixes the staged build copy using
+  scan. `engine/compatibility.patch` fixes the staged build copy using
   the dependency's primary-bounds parser; the sibling checkout stays unchanged.
   The patch is explicit and fails to apply when upstream changes incompatibly.
 - Adapter tests check decoded pixel identity, linear/log2 metadata conversion,
   invalid metadata, EXIF retention/stripping/orientation, and heap release.
 - Startup warmup compiles the shared engine only. The retained packed HDR
   encoder is initialized when an HDR-intent file actually needs it.
+
+## Memory and cleanup
+
+- Removed the JPEGli native bridge/runtime and UTIF submodule/adapter. Kept
+  the JPEGli source submodule because jpegtran uses its libjpeg-turbo source.
+  Native Ultra HDR bindings now expose only the packed HDR encoder operations
+  the app uses; its WASM shrank from 890,807 to 792,301 bytes.
+- The engine streams baseline JPEG encoding without full-frame Huffman or
+  progressive coefficient buffers. Decoding uses its scanline API to fill
+  RGBA directly, avoiding an intermediate full RGB frame.
+- Measured allocated WASM linear memory using real binaries and a constant
+  RGBA image at quality 95. The original binary is from the parent of
+  `8e5fbc39`; each new operation uses a fresh instance. This is codec heap
+  capacity, not whole-process memory or a guarantee of immediate garbage
+  collection. GMNet, HEIF, JS input/output buffers, and GPU memory are separate.
+
+| Input | Previous JPEG encode heap | New JPEG encode heap | New baseline decode heap |
+| --- | ---: | ---: | ---: |
+| 64 × 64 | 16.125 MiB | 1.500 MiB | 1.500 MiB |
+| 1024 × 1024 | 16.125 MiB | 2.188 MiB | 5.563 MiB |
+| 2048 × 2048 | 19.375 MiB | 3.125 MiB | 17.625 MiB |
+
+The 4 MP encoder transfers a reusable 128 KiB row buffer instead of copying
+the entire 16 MiB input frame. Runnable tests enforce an 8 MiB encode ceiling
+and 24 MiB baseline decode ceiling for that input, plus independent heaps and
+release on success/failure. Progressive inputs may need coefficient storage.
+
+## Compatibility and offline validation
+
+- A real container test caught the engine accepting missing gain-map parameters
+  as neutral defaults. The binding now rejects version-only stubs so the host
+  can use its established fallback, while retaining explicit zero-boost metadata.
+  The compatibility patch exposes the dependency's existing metadata parser;
+  no new parser is duplicated in the host.
+- Service-worker regression tests cover the actual registered routes and
+  activation cleanup. ONNX modules use the cache populated by bundle preparation;
+  static ONNX responses ignore Origin variations between fetches and imports.
+  Engine assets use their app version during pruning; retained native codecs
+  use their native WASM version.
+- The real HEIC integration harness now serves the libheif module from the
+  installed package. All 10 HEIC integration cases pass, including preserved
+  gain maps, spatial HEIC, packed HDR, and low-memory input handling.
+- Full unit suite: 825 passed, 1 skipped. TypeScript and Svelte checks: no
+  errors or warnings. Production build and real JPEG determinism integration
+  pass. Rust reports existing unused-code warnings in the dependency.
+- Tested upstream revision: `5c68e82a5fd2caacb7fe9b87acfccd85a4ec961a`.
+  Build instructions and the dependency license are linked from README.
+- Final Chromium production-preview validation used app asset version
+  `9ab1abbb7c9596e9`. With networking disabled, startup completed on WebGPU
+  and all seven files converted/exported: preserved Ultra HDR JPEG, progressive
+  JPEG, PNG, WebP, TIFF, gain-map HEIC, and a 44.7 MP HDR-intent JPEG.
+  The previous libultrahdr decoder independently accepted all seven exported
+  JPEGs and their gain-map metadata. A separate 90-degree preserved-JPEG run
+  completed both lossless component rotations and container rebuild offline.
+  No processing failure breadcrumbs were recorded.
+- Browser checks used desktop Chromium; no real iPhone or Safari result is
+  claimed. Offline manifest network attempts fall back to the existing saved
+  manifest/readiness record; ONNX's existing model warnings remain visible.

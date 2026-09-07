@@ -16,7 +16,7 @@ export const RUNTIME_INIT_STEP_LABELS: Readonly<Record<RuntimeInitStepId, string
   'gmnet-session-init': 'Initialize GMNet session',
   'gmnet-provider-verify': 'Verify GMNet execution provider',
   'gmnet-smoke-run': 'Run GMNet smoke test',
-  'jpegli-bootstrap': 'Bootstrap JPEGli runtime',
+  'jpegli-bootstrap': 'Load image codecs',
   'startup-ready': 'Finalize startup readiness',
 });
 

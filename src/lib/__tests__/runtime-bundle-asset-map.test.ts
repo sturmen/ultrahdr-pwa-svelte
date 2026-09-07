@@ -14,7 +14,7 @@ describe('runtime bundle asset map', () => {
   it('maps offline bundle asset URLs to the same caches used by runtime fetch routes', () => {
     const cacheNames = buildRuntimeBundleCacheNames('asset-version-123');
 
-    expect(resolveRuntimeBundleCacheName('assets/jpegli_wasm.wasm', cacheNames))
+    expect(resolveRuntimeBundleCacheName('assets/makebetterjpegs_bg.wasm', cacheNames))
       .toBe(cacheNames.wasmAssets);
     expect(resolveRuntimeBundleCacheName('assets/libheif.wasm', cacheNames))
       .toBe(cacheNames.libheifAssets);

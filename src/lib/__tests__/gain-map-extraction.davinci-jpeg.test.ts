@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { installLibheifFetchMock, installRealFixtureConsoleSpies } from './gain-map-real-fixture.test-utils';
@@ -12,25 +12,6 @@ let restoreFetchMock: () => void;
 beforeAll(() => {
     restoreSpies = installRealFixtureConsoleSpies();
     restoreFetchMock = installLibheifFetchMock();
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = vi.fn(async (input: URL | string | Request) => {
-        const url = input instanceof Request ? input.url : String(input);
-        if (url.includes('jpegli')) {
-            const candidates = [
-                path.resolve(process.cwd(), 'public', 'assets', 'jpegli_wasm.wasm'),
-                path.resolve(process.cwd(), 'assets', 'jpegli_wasm.wasm'),
-                path.resolve(process.cwd(), 'public', 'assets', 'jpegli_wasm.js'),
-                path.resolve(process.cwd(), 'assets', 'jpegli_wasm.js'),
-            ];
-            for (const candidate of candidates) {
-                if (fs.existsSync(candidate) && url.includes(candidate.endsWith('.wasm') ? '.wasm' : '.js')) {
-                    const bytes = fs.readFileSync(candidate);
-                    return new Response(bytes, { status: 200 });
-                }
-            }
-        }
-        return originalFetch(input);
-    });
 });
 
 afterAll(() => {

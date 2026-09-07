@@ -34,6 +34,24 @@ describe('JPEG codec through makebetterjpegs', () => {
     expect(getRecordedDiagnosticsEvents().filter(event => event.name === 'makebetterjpegs-instance-released')).toHaveLength(2);
   });
 
+  it('encodes a 4 MP image within an 8 MiB codec heap instead of buffering full-frame coefficients', async () => {
+    const { encodeJpegli } = await import('../jpegli-decoder.ts');
+    await encodeJpegli(pixels(2048, 2048), 95);
+    const { getRecordedDiagnosticsEvents } = await import('../diagnostics-events.ts');
+    const complete = getRecordedDiagnosticsEvents().find(event => event.name === 'makebetterjpegs-operation-completed');
+    expect(complete?.context.memoryBytes).toBeLessThanOrEqual(8 * 1024 * 1024);
+  });
+
+  it('decodes baseline JPEG directly into RGBA without a second full-color frame', async () => {
+    const { encodeJpegli, decodeJpegli } = await import('../jpegli-decoder.ts');
+    const encoded = await encodeJpegli(pixels(2048, 2048), 95);
+    const decoded = await decodeJpegli(encoded);
+    expect(decoded.data.length).toBe(2048 * 2048 * 4);
+    const { getRecordedDiagnosticsEvents } = await import('../diagnostics-events.ts');
+    const complete = getRecordedDiagnosticsEvents().find(event => event.name === 'makebetterjpegs-operation-completed' && event.context.operation === 'decode-raster');
+    expect(complete?.context.memoryBytes).toBeLessThanOrEqual(24 * 1024 * 1024);
+  });
+
   it('is deterministic across chunk options, including single-row input', async () => {
     const { encodeJpegli } = await import('../jpegli-decoder.ts');
     const source = pixels(7, 1);

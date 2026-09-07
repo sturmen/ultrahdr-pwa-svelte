@@ -15,8 +15,7 @@ import path from 'path';
 import { createHash } from 'crypto';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { execSync } from 'child_process';
-import { buildJpegliWasm } from './build-jpegli-wasm.js';
-import { buildJpegtranWasm } from './build-jpegtran-wasm.js';
+import { buildJpegtranWasm } from './build-jpegtran-wasm.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -30,8 +29,6 @@ const wasmVersionMetadataPath = path.join(rootDir, '.wasm-version.json');
 const REQUIRED_WASM_FILES = Object.freeze([
     'ultrahdr_wasm.js',
     'ultrahdr_wasm.wasm',
-    'jpegli_wasm.js',
-    'jpegli_wasm.wasm',
     'jpegtran_wasm.js',
     'jpegtran_wasm.wasm',
 ]);
@@ -48,11 +45,11 @@ console.log(`emsdk directory: ${emsdkDir}`);
 console.log(`Build directory: ${buildDir}`);
 console.log(`Output directory: ${outputDir}`);
 
-function isTruthyEnvValue(value) {
+function isTruthyEnvValue(value: unknown) {
     return ['1', 'true', 'yes', 'on'].includes(String(value || '').toLowerCase());
 }
 
-export function isStrictBuildMode(env = process.env) {
+export function isStrictBuildMode(env: NodeJS.ProcessEnv = process.env) {
     return isTruthyEnvValue(env.WASM_BUILD_STRICT)
         || isTruthyEnvValue(env.CI)
         || String(env.NODE_ENV || '').toLowerCase() === 'production';
@@ -63,7 +60,7 @@ export function isStrictBuildMode(env = process.env) {
  * @param {string} command
  * @param {object} options
  */
-function runCommand(command, options = {}) {
+function runCommand(command: string, options: import('node:child_process').ExecSyncOptions = {}) {
     console.log(`\n> ${command}\n`);
     execSync(command, {
         stdio: 'inherit',
@@ -123,8 +120,6 @@ function buildWasm() {
     // Build
     runCommand(`emmake make -j1`, { cwd: buildDir });
 
-    console.log('\n=== Building Jpegli WASM module ===');
-    buildJpegliWasm();
     console.log('\n=== Building Jpegtran WASM module ===');
     buildJpegtranWasm();
 }
@@ -133,14 +128,14 @@ function hasExistingAssets() {
     return REQUIRED_WASM_FILES.every((file) => fs.existsSync(path.join(outputDir, file)));
 }
 
-export function resolveBuildFailureStrategy({ strictMode, hasAssets }) {
+export function resolveBuildFailureStrategy({ strictMode, hasAssets }: { strictMode: boolean; hasAssets: boolean }) {
     if (!strictMode && hasAssets) {
         return 'fallback';
     }
     return 'throw';
 }
 
-export function computeWasmAssetVersionFromFiles(files) {
+export function computeWasmAssetVersionFromFiles(files: readonly string[]) {
     const hash = createHash('sha256');
     const normalizedFiles = [...files].sort();
     for (const filePath of normalizedFiles) {
@@ -176,7 +171,7 @@ export function writeWasmVersionMetadata(
         fs.writeFileSync(metadataPath, `${JSON.stringify(metadata, null, 2)}\n`, 'utf8');
         console.log(`WASM asset version metadata written: ${metadataPath}`);
     } catch (e) {
-        if (e.code === 'EPERM' || e.code === 'EACCES') {
+        if (e instanceof Error && 'code' in e && (e.code === 'EPERM' || e.code === 'EACCES')) {
             console.warn(`Warning: Could not write WASM metadata to ${metadataPath} (${e.code})`);
         } else {
             throw e;
@@ -190,10 +185,10 @@ export function writeWasmVersionMetadata(
  * Find WASM output files in build directory
  */
 function findWasmFiles() {
-    const results = {};
+    const results: { js?: string; wasm?: string } = {};
 
     // Search for .js and .wasm files
-    function search(dir) {
+    function search(dir: string) {
         try {
             const entries = fs.readdirSync(dir, { withFileTypes: true });
             for (const entry of entries) {
@@ -300,7 +295,7 @@ function main() {
             // Do not rely on this path for CI or production releases; CI/production must fail
             // on rebuild errors.
             console.warn('\n=== WASM rebuild failed; using existing public/assets artifacts ===');
-            console.warn(buildError.message);
+            console.warn(buildError instanceof Error ? buildError.message : String(buildError));
         }
 
         verifyOutput();
@@ -312,7 +307,7 @@ function main() {
         console.log('\nTo use the WASM module, ensure your dev server serves files from public/assets');
         console.log('Run: npm run dev');
     } catch (e) {
-        console.error('\nERROR:', e.message);
+        console.error('\nERROR:', e instanceof Error ? e.message : String(e));
         process.exit(1);
     }
 }

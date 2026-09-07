@@ -12,3 +12,8 @@
              break;
          } else if marker == 0xd9 {
              break;
+--- a/src/uhdr.rs
++++ b/src/uhdr.rs
+@@ -373,1 +373,1 @@
+-fn compatibility_gain_map_metadata(bytes: &[u8]) -> Option<GainMapMetadata> {
++pub(crate) fn compatibility_gain_map_metadata(bytes: &[u8]) -> Option<GainMapMetadata> {

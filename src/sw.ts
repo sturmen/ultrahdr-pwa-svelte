@@ -287,9 +287,6 @@ function isLibheifWasmAssetUrl(url: URL): boolean {
 }
 
 function isAiModelUrl(url: URL): boolean {
-    if (findRuntimeAssetDescriptorByPath(url.pathname)?.cacheKey === 'onnxWasmAssets') {
-        return true;
-    }
     return /\/models\/.*\.onnx(\.data)?$/.test(url.pathname);
 }
 
@@ -332,11 +329,13 @@ async function pruneOutdatedBinaryAssets() {
     const [wasmRequests, libheifRequests] = await Promise.all([wasmCache.keys(), libheifCache.keys()]);
 
     await Promise.all(wasmRequests.map(async (request) => {
-        if (!WASM_ASSET_VERSION) {
+        const requestUrl = new URL(request.url);
+        const descriptor = findRuntimeAssetDescriptorByPath(requestUrl.pathname);
+        const version = descriptor?.versionKind === 'app' ? APP_ASSET_VERSION : WASM_ASSET_VERSION;
+        if (!version) {
             return;
         }
-        const requestUrl = new URL(request.url);
-        if (isUltraHdrWasmAssetUrl(requestUrl) && requestUrl.searchParams.get('v') !== WASM_ASSET_VERSION) {
+        if (descriptor?.cacheKey === 'wasmAssets' && requestUrl.searchParams.get('v') !== version) {
             await wasmCache.delete(request);
         }
     }));
@@ -437,13 +436,16 @@ registerRoute(
 );
 
 function isOnnxWasmAssetUrl(url: URL): boolean {
-    return /\/assets\/ort-wasm.*\.wasm$/.test(url.pathname);
+    return findRuntimeAssetDescriptorByPath(url.pathname)?.cacheKey === 'onnxWasmAssets';
 }
 
 registerRoute(
     ({ url }) => isOnnxWasmAssetUrl(url),
     new CacheFirst({
         cacheName: ONNX_WASM_CACHE,
+        // Module imports send Origin; bundle preparation fetches do not.
+        // These versioned static assets have identical bytes in either case.
+        matchOptions: { ignoreVary: true },
         plugins: [
             new ExpirationPlugin({
                 maxEntries: 10,

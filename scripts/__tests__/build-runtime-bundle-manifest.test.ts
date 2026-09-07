@@ -135,11 +135,11 @@ describe('build-runtime-bundle-manifest', () => {
     expect(libheifBundleAsset?.cacheName).toBe('uhdr-libheif-assets-runtime-bundle');
   });
 
-  it('includes both jpegli runtime assets in the default offline bundle spec', () => {
+  it('uses the shared engine instead of the obsolete JPEGli assets in the offline bundle', () => {
     const requiredAssetIds = new Set(DEFAULT_REQUIRED_ASSET_SPECS.map((asset) => asset.id));
 
-    expect(requiredAssetIds.has('jpegli-wasm-js')).toBe(true);
-    expect(requiredAssetIds.has('jpegli-wasm-bin')).toBe(true);
+    expect(requiredAssetIds.has('jpegli-wasm-js')).toBe(false);
+    expect(requiredAssetIds.has('jpegli-wasm-bin')).toBe(false);
   });
 
   it('adds version query tokens to runtime asset URLs that are requested with cache-busting parameters', async () => {

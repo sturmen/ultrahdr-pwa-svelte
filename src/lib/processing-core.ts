@@ -1281,7 +1281,7 @@ async function rebuildUhdrFromCompressed(
 }
 
 /**
- * Extracts compressed base/gain-map components from an UltraHDR JPEG using UHDRDecoder with marker fallback.
+ * Extracts compressed components through the shared engine with legacy marker fallback.
  */
 export async function extractComponentsWithDecoderFallback(
     fileBuffer: Uint8Array,

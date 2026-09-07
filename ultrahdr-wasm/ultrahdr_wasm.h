@@ -63,34 +63,6 @@ EMSCRIPTEN_KEEPALIVE uhdr_wasm_encoder_t wasm_create_encoder(void);
 EMSCRIPTEN_KEEPALIVE void wasm_release_encoder(uhdr_wasm_encoder_t enc);
 
 /**
- * Set SDR (base) image for encoding
- *
- * \param enc encoder handle
- * \param data pointer to RGBA8888 image data
- * \param width image width
- * \param height image height
- * \param stride row stride in bytes (0 for tightly packed)
- * \return 0 on success, negative error code on failure
- */
-EMSCRIPTEN_KEEPALIVE int wasm_enc_set_sdr_image(uhdr_wasm_encoder_t enc,
-                                                const uint8_t* data,
-                                                int width, int height, int stride);
-
-/**
- * Set HDR (optional) image for encoding
- *
- * \param enc encoder handle
- * \param data pointer to RGBA8888 image data
- * \param width image width
- * \param height image height
- * \param stride row stride in bytes (0 for tightly packed)
- * \return 0 on success, negative error code on failure
- */
-EMSCRIPTEN_KEEPALIVE int wasm_enc_set_hdr_image(uhdr_wasm_encoder_t enc,
-                                                const uint8_t* data,
-                                                int width, int height, int stride);
-
-/**
  * Set HDR intent image for API-0 flow with explicit image/color descriptor.
  *
  * \param enc encoder handle
@@ -113,22 +85,6 @@ EMSCRIPTEN_KEEPALIVE int wasm_enc_set_hdr_intent_image(uhdr_wasm_encoder_t enc,
                                                        int cg,
                                                        int ct,
                                                        int range);
-
-/**
- * Set pre-computed gain map image with metadata
- *
- * \param enc encoder handle
- * \param data pointer to grayscale gain map image data
- * \param width gain map width
- * \param height gain map height
- * \param stride row stride in bytes (0 for tightly packed)
- * \param metadata pointer to gainmap metadata (23 float values)
- * \return 0 on success, negative error code on failure
- */
-EMSCRIPTEN_KEEPALIVE int wasm_enc_set_gainmap(uhdr_wasm_encoder_t enc,
-                                              const uint8_t* data,
-                                              int width, int height, int stride,
-                                              const float* metadata);
 
 /**
  * Set EXIF APP1 payload bytes for encoding.
