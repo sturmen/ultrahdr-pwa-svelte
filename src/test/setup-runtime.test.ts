@@ -189,7 +189,7 @@ describe('test runtime setup', () => {
           'src/lib/__tests__/ImageProcessor.lifecycle.test.ts',
           'src/lib/__tests__/gmnet-session.test.ts',
           'src/lib/__tests__/image-utils.test.ts',
-          'src/lib/__tests__/jpegli-decoder.decode.test.ts',
+          'src/lib/__tests__/jpegli-engine.test.ts',
           'src/lib/__tests__/raster-image.test.ts',
           'src/lib/__tests__/runtime-browser.test.ts',
           'src/lib/__tests__/gain-map-generator.test.ts',

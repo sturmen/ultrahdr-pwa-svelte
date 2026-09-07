@@ -1,3 +1,4 @@
+import { makeBetterJpegsAssetResponse } from './makebetterjpegs-assets.ts';
 import '@testing-library/jest-dom/vitest';
 
 // Vitest setup file
@@ -132,6 +133,8 @@ if (typeof navigator === 'undefined') {
 
 // Mock fetch for WASM and JS loading
 global.fetch = vi.fn((url) => {
+  const engineAsset = makeBetterJpegsAssetResponse(url);
+  if (engineAsset) return Promise.resolve(engineAsset);
   return Promise.resolve({
     ok: true,
     status: 200,
@@ -144,50 +147,10 @@ global.fetch = vi.fn((url) => {
   });
 });
 
-// Mock window.createJpegliWasm
+// Mock the retained native lossless-transform runtime
 if (typeof window !== 'undefined') {
   let mockWasmMemOffset = 0;
   const mockWasmMemory = new ArrayBuffer(64 * 1024 * 1024); // 64MB
-  let mockNextScanline = 0;
-  let mockImageHeight = 0;
-
-  window.createJpegliWasm = vi.fn(() => Promise.resolve({
-    _jpegli_wasm_encoder_create: vi.fn(() => 12345),
-    _jpegli_wasm_encoder_destroy: vi.fn(),
-    _jpegli_wasm_encoder_start: vi.fn((_state, _ptr, _width, height) => {
-      mockNextScanline = 0;
-      mockImageHeight = Number(height) || 0;
-      return 0;
-    }),
-    _jpegli_wasm_encoder_process_rows: vi.fn((_state, maxRows) => {
-      if (mockNextScanline >= mockImageHeight) {
-        return 0;
-      }
-      const rows = Math.max(
-        1,
-        Math.min(mockImageHeight - mockNextScanline, Math.floor(Number(maxRows) || 1))
-      );
-      mockNextScanline += rows;
-      return rows;
-    }),
-    _jpegli_wasm_encoder_finish: vi.fn(() => 0),
-    _jpegli_wasm_encoder_get_next_scanline: vi.fn(() => mockNextScanline),
-    _jpegli_wasm_encoder_get_image_height: vi.fn(() => mockImageHeight),
-    _jpegli_wasm_encode: vi.fn(() => 0),
-    _jpegli_wasm_get_output_data: vi.fn(() => 1024),
-    _jpegli_wasm_get_output_size: vi.fn(() => 1024),
-    _malloc: vi.fn((size) => {
-      const ptr = mockWasmMemOffset;
-      mockWasmMemOffset = (mockWasmMemOffset + size + 3) & ~3;
-      return ptr;
-    }),
-    _free: vi.fn(),
-    ccall: vi.fn(() => 1),
-    HEAPU8: new Uint8Array(mockWasmMemory),
-    HEAPU32: new Uint32Array(mockWasmMemory),
-    buffer: mockWasmMemory
-  }));
-
   window.createJpegtranWasm = vi.fn(() => Promise.resolve({
     _jpegtran_wasm_create: vi.fn(() => 24680),
     _jpegtran_wasm_destroy: vi.fn(),
@@ -215,7 +178,6 @@ if (typeof window !== 'undefined') {
 }
 
 if (typeof globalThis !== 'undefined') {
-  globalThis.createJpegliWasm = typeof window !== 'undefined' ? window.createJpegliWasm : undefined;
   globalThis.createJpegtranWasm = typeof window !== 'undefined' ? window.createJpegtranWasm : undefined;
 }
 

@@ -63,3 +63,18 @@ these contracts merely to delete more lines.
   explicit dev dependency so validation works without an implicit download.
 - Concurrent user deletions of AGENTS/CLAUDE/GEMINI, agent docs, and the agent
   doc test are separate from this refactor and are excluded from its commits.
+
+## JPEG and raster checkpoint
+
+- Replaced the 590-line JPEGli loader/heap adapter with the engine's bounded
+  row encoder and shared raster decoder. Only 16 input rows cross into WASM
+  at a time; the old adapter copied the entire RGBA input into its retained heap.
+- Kept full chroma resolution at quality 90+, quality clamping/defaults,
+  progress observer isolation, grayscale gain maps, and ICC profile bytes.
+- PNG and TIFF decoding now share the engine, replacing the PNG channel
+  expansion code and UTIF adapter. Output wrappers reuse the returned buffer.
+- Real codec regressions replace tests that only mocked the former native ABI.
+  They cover channel/alpha layouts, TIFF shape/color, malformed input, JPEG
+  determinism, quality boundaries, progress, metadata, and heap release.
+- Validation: 800 tests passed, 1 skipped; TypeScript/Svelte checks clean;
+  production build passed. Real JPEG fixture determinism integration passed.

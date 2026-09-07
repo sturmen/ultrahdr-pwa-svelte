@@ -20,6 +20,10 @@ export async function ensureMakeBetterJpegsLoaded(): Promise<void> {
   await prepare();
 }
 
+export function resetMakeBetterJpegsRuntime(): void {
+  prepared = null;
+}
+
 function prepare(): NonNullable<typeof prepared> {
   if (!prepared) {
     record('load-started');

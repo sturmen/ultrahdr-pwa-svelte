@@ -27,6 +27,7 @@ pub async fn encode_jpeg(
     quality: u8,
     grayscale: bool,
     read_rows: &Function,
+    icc: Option<Vec<u8>>,
 ) -> Result<Vec<u8>, JsValue> {
     use zenjpeg::encoder::{ChromaSubsampling, EncoderConfig, PixelLayout};
     if width == 0 || height == 0 || width > 65535 || height > 65535 {
@@ -35,10 +36,15 @@ pub async fn encode_jpeg(
     let config = if grayscale {
         EncoderConfig::grayscale(quality.clamp(1, 100) as i32)
     } else {
-        EncoderConfig::ycbcr(quality.clamp(1, 100) as i32, ChromaSubsampling::Quarter)
+        EncoderConfig::ycbcr(quality.clamp(1, 100) as i32,
+            if quality >= 90 { ChromaSubsampling::None } else { ChromaSubsampling::Quarter })
     };
-    let mut encoder = config.request()
-        .encode_from_bytes(width, height, PixelLayout::Rgba8Srgb)
+    let mut request = config.request();
+    if let Some(icc) = icc.filter(|bytes| !bytes.is_empty()) {
+        request = request.icc_profile_owned(icc);
+    }
+    let mut encoder = request
+        .encode_from_bytes(width, height, if grayscale { PixelLayout::Gray8Srgb } else { PixelLayout::Rgba8Srgb })
         .map_err(error)?;
     let stride = width as usize * 4;
     let mut rows = vec![0u8; stride * 16.min(height as usize)];
@@ -51,7 +57,11 @@ pub async fn encode_jpeg(
         let pending = read_rows.call2(&JsValue::NULL, &JsValue::from(y), &view)?;
         wasm_bindgen_futures::JsFuture::from(js_sys::Promise::resolve(&pending)).await?;
         view.copy_to(&mut rows[..length]);
-        encoder.push_packed(&rows[..length], crate::CancelToken::default()).map_err(error)?;
+        let encoded_length = if grayscale {
+            for pixel in 0..length / 4 { rows[pixel] = rows[pixel * 4]; }
+            length / 4
+        } else { length };
+        encoder.push_packed(&rows[..encoded_length], crate::CancelToken::default()).map_err(error)?;
     }
     encoder.finish().map_err(error)
 }
