@@ -1,0 +1,1 @@
+import{Y as i}from"./image-utils-BkV2Wt4I.js";async function s(r){const{data:a,width:t,height:e}=await i(new Uint8Array(await r.arrayBuffer()));return{data:a,width:t,height:e,strideBytes:t*4,pixelFormat:"rgba8",bitDepth:8}}export{s as processTiff};

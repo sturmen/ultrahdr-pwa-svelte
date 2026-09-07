@@ -1,10 +1,10 @@
 {
-  "bundleVersion": "6.1.1|d6ff16dce34a77c7|b02dd1f2db271844",
-  "generatedAt": "2026-05-17T22:29:52.821Z",
+  "bundleVersion": "6.1.1|5431fa8d66169d53|d16bd3ab7aebce1e",
+  "generatedAt": "2026-09-07T20:52:06.067Z",
   "requiredAssets": [
     {
       "id": "gmnet-realworld-global",
-      "url": "models/gmnet-realworld-global.onnx?v=d6ff16dce34a77c7",
+      "url": "models/gmnet-realworld-global.onnx?v=5431fa8d66169d53",
       "cacheName": "uhdr-ai-models-runtime-bundle",
       "kind": "model",
       "byteLength": 107070,
@@ -12,7 +12,7 @@
     },
     {
       "id": "gmnet-realworld-global-data",
-      "url": "models/gmnet-realworld-global.onnx.data?v=d6ff16dce34a77c7",
+      "url": "models/gmnet-realworld-global.onnx.data?v=5431fa8d66169d53",
       "cacheName": "uhdr-ai-models-runtime-bundle",
       "kind": "model",
       "byteLength": 2127104,
@@ -20,7 +20,7 @@
     },
     {
       "id": "gmnet-realworld-local",
-      "url": "models/gmnet-realworld-local.onnx?v=d6ff16dce34a77c7",
+      "url": "models/gmnet-realworld-local.onnx?v=5431fa8d66169d53",
       "cacheName": "uhdr-ai-models-runtime-bundle",
       "kind": "model",
       "byteLength": 165334,
@@ -28,7 +28,7 @@
     },
     {
       "id": "gmnet-realworld-local-data",
-      "url": "models/gmnet-realworld-local.onnx.data?v=d6ff16dce34a77c7",
+      "url": "models/gmnet-realworld-local.onnx.data?v=5431fa8d66169d53",
       "cacheName": "uhdr-ai-models-runtime-bundle",
       "kind": "model",
       "byteLength": 5615872,
@@ -36,7 +36,7 @@
     },
     {
       "id": "gmnet-realworld-global-inline",
-      "url": "models/gmnet-realworld-global-inline.onnx?v=d6ff16dce34a77c7",
+      "url": "models/gmnet-realworld-global-inline.onnx?v=5431fa8d66169d53",
       "cacheName": "uhdr-ai-models-runtime-bundle",
       "kind": "model",
       "byteLength": 2263917,
@@ -44,7 +44,7 @@
     },
     {
       "id": "gmnet-realworld-local-inline-webgl",
-      "url": "models/gmnet-realworld-local-inline-webgl.onnx?v=d6ff16dce34a77c7",
+      "url": "models/gmnet-realworld-local-inline-webgl.onnx?v=5431fa8d66169d53",
       "cacheName": "uhdr-ai-models-runtime-bundle",
       "kind": "model",
       "byteLength": 5764004,
@@ -52,7 +52,7 @@
     },
     {
       "id": "gmnet-synthetic-global",
-      "url": "models/gmnet-synthetic-global.onnx?v=d6ff16dce34a77c7",
+      "url": "models/gmnet-synthetic-global.onnx?v=5431fa8d66169d53",
       "cacheName": "uhdr-ai-models-runtime-bundle",
       "kind": "model",
       "byteLength": 107070,
@@ -60,7 +60,7 @@
     },
     {
       "id": "gmnet-synthetic-global-data",
-      "url": "models/gmnet-synthetic-global.onnx.data?v=d6ff16dce34a77c7",
+      "url": "models/gmnet-synthetic-global.onnx.data?v=5431fa8d66169d53",
       "cacheName": "uhdr-ai-models-runtime-bundle",
       "kind": "model",
       "byteLength": 2127104,
@@ -68,7 +68,7 @@
     },
     {
       "id": "gmnet-synthetic-local",
-      "url": "models/gmnet-synthetic-local.onnx?v=d6ff16dce34a77c7",
+      "url": "models/gmnet-synthetic-local.onnx?v=5431fa8d66169d53",
       "cacheName": "uhdr-ai-models-runtime-bundle",
       "kind": "model",
       "byteLength": 165334,
@@ -76,7 +76,7 @@
     },
     {
       "id": "gmnet-synthetic-local-data",
-      "url": "models/gmnet-synthetic-local.onnx.data?v=d6ff16dce34a77c7",
+      "url": "models/gmnet-synthetic-local.onnx.data?v=5431fa8d66169d53",
       "cacheName": "uhdr-ai-models-runtime-bundle",
       "kind": "model",
       "byteLength": 5615872,
@@ -84,7 +84,7 @@
     },
     {
       "id": "gmnet-synthetic-global-inline",
-      "url": "models/gmnet-synthetic-global-inline.onnx?v=d6ff16dce34a77c7",
+      "url": "models/gmnet-synthetic-global-inline.onnx?v=5431fa8d66169d53",
       "cacheName": "uhdr-ai-models-runtime-bundle",
       "kind": "model",
       "byteLength": 2263917,
@@ -92,7 +92,7 @@
     },
     {
       "id": "gmnet-synthetic-local-inline-webgl",
-      "url": "models/gmnet-synthetic-local-inline-webgl.onnx?v=d6ff16dce34a77c7",
+      "url": "models/gmnet-synthetic-local-inline-webgl.onnx?v=5431fa8d66169d53",
       "cacheName": "uhdr-ai-models-runtime-bundle",
       "kind": "model",
       "byteLength": 5764004,
@@ -100,63 +100,63 @@
     },
     {
       "id": "gmnet-smoke-asset",
-      "url": "models/gmnet-smoke-128.png?v=d6ff16dce34a77c7",
+      "url": "models/gmnet-smoke-128.png?v=5431fa8d66169d53",
       "cacheName": "uhdr-ai-models-runtime-bundle",
       "kind": "smoke",
       "byteLength": 622,
       "sha256": "300245df02329bb2a7559f549ad65b65f0c8691a53580610a6aa52ad5b57cf1b"
     },
     {
-      "id": "ultrahdr-wasm-js",
-      "url": "assets/ultrahdr_wasm.js?v=b02dd1f2db271844",
+      "id": "makebetterjpegs-bindings",
+      "url": "assets/makebetterjpegs_factory.js?v=5431fa8d66169d53",
       "cacheName": "uhdr-wasm-assets-runtime-bundle",
       "kind": "runtime-script",
-      "byteLength": 72246,
-      "sha256": "48ca824db6dbde2368d759390f2a5a54cc1318f903cce059d63f588f412a8a7e"
+      "byteLength": 57116,
+      "sha256": "c151aeff441c978015a7f55979609555e388e79f3996773a8e0b52fba8ebb572"
+    },
+    {
+      "id": "makebetterjpegs-wasm",
+      "url": "assets/makebetterjpegs_bg.wasm?v=5431fa8d66169d53",
+      "cacheName": "uhdr-wasm-assets-runtime-bundle",
+      "kind": "wasm",
+      "byteLength": 3428764,
+      "sha256": "9b2ad1eb7725f7627e744359e770e059a35bd1ef29e4465a7d3cd72150801940"
+    },
+    {
+      "id": "ultrahdr-wasm-js",
+      "url": "assets/ultrahdr_wasm.js?v=d16bd3ab7aebce1e",
+      "cacheName": "uhdr-wasm-assets-runtime-bundle",
+      "kind": "runtime-script",
+      "byteLength": 70564,
+      "sha256": "4d88af8ad48f00e2befd7c158ae7c68a83ef185110a96be7a1c3becb884571d6"
     },
     {
       "id": "ultrahdr-wasm-bin",
-      "url": "assets/ultrahdr_wasm.wasm?v=b02dd1f2db271844",
+      "url": "assets/ultrahdr_wasm.wasm?v=d16bd3ab7aebce1e",
       "cacheName": "uhdr-wasm-assets-runtime-bundle",
       "kind": "wasm",
-      "byteLength": 890807,
-      "sha256": "a2994c4b4a2c1ceb6420f90553218adefaedf1f0e3b02f5243341015ff9ee74e"
-    },
-    {
-      "id": "jpegli-wasm-js",
-      "url": "assets/jpegli_wasm.js?v=b02dd1f2db271844",
-      "cacheName": "uhdr-wasm-assets-runtime-bundle",
-      "kind": "runtime-script",
-      "byteLength": 15604,
-      "sha256": "acf2e2b481adbd251710a5afb2f270e01113e60f06f85535ff4b4ce1e5c8aabb"
-    },
-    {
-      "id": "jpegli-wasm-bin",
-      "url": "assets/jpegli_wasm.wasm?v=b02dd1f2db271844",
-      "cacheName": "uhdr-wasm-assets-runtime-bundle",
-      "kind": "wasm",
-      "byteLength": 243316,
-      "sha256": "a91c1510c029e54650f8e171fef6e101d3fe1f7fa0d8b239a3faa806001e7b21"
+      "byteLength": 792301,
+      "sha256": "be9f9036b5451376bc2f967fb0b740451b53cfec1dcd526e5d7394d014c6fe25"
     },
     {
       "id": "jpegtran-wasm-js",
-      "url": "assets/jpegtran_wasm.js?v=b02dd1f2db271844",
+      "url": "assets/jpegtran_wasm.js?v=d16bd3ab7aebce1e",
       "cacheName": "uhdr-wasm-assets-runtime-bundle",
       "kind": "runtime-script",
-      "byteLength": 15046,
-      "sha256": "e43965496dc4061477fdc5b1594b324079d78715f4dd8f2911e38c86d94ac622"
+      "byteLength": 14359,
+      "sha256": "220ea2240e7eb484144e29283719219b8ae2e1155f19b29d5e52898d264b403f"
     },
     {
       "id": "jpegtran-wasm-bin",
-      "url": "assets/jpegtran_wasm.wasm?v=b02dd1f2db271844",
+      "url": "assets/jpegtran_wasm.wasm?v=d16bd3ab7aebce1e",
       "cacheName": "uhdr-wasm-assets-runtime-bundle",
       "kind": "wasm",
-      "byteLength": 368944,
-      "sha256": "cbba1c46f45e8216fa22f1c7cdcded28ac85876db7a53fd1c292c5887aab1e30"
+      "byteLength": 368906,
+      "sha256": "58234cb923734e4d243ed52ed5e442940b136520d88f81307252f311b0a757e9"
     },
     {
       "id": "libheif-bundle-mjs",
-      "url": "assets/libheif-bundle.mjs?v=d6ff16dce34a77c7",
+      "url": "assets/libheif-bundle.mjs?v=5431fa8d66169d53",
       "cacheName": "uhdr-libheif-assets-runtime-bundle",
       "kind": "runtime-script",
       "byteLength": 1461926,
@@ -164,7 +164,7 @@
     },
     {
       "id": "libheif-wasm-bin",
-      "url": "assets/libheif.wasm?v=d6ff16dce34a77c7",
+      "url": "assets/libheif.wasm?v=5431fa8d66169d53",
       "cacheName": "uhdr-libheif-assets-runtime-bundle",
       "kind": "wasm",
       "byteLength": 1034305,
@@ -175,64 +175,64 @@
       "url": "assets/ort-wasm-simd-threaded.mjs",
       "cacheName": "uhdr-onnx-wasm-runtime-bundle",
       "kind": "runtime-script",
-      "byteLength": 24274,
-      "sha256": "5687566b1bc1c8cf628d76c2ddb16b2a3b81a7997273d4666564880495088e57"
+      "byteLength": 24218,
+      "sha256": "5a15f1fd086b3f6c2baf1f35105b8f502653b567e165cef80028870b39748747"
     },
     {
       "id": "ort-wasm-simd-threaded-asyncify-mjs",
       "url": "assets/ort-wasm-simd-threaded.asyncify.mjs",
       "cacheName": "uhdr-onnx-wasm-runtime-bundle",
       "kind": "runtime-script",
-      "byteLength": 48533,
-      "sha256": "dee69056fbfedf946ba0d9026e191c1361c5455895355e03f4346bf9308e58eb"
+      "byteLength": 51407,
+      "sha256": "5d25483158d53d8f34d0e9c06a654d56c8dca4ebdf370ea0982ef11315a00e0e"
     },
     {
       "id": "ort-wasm-simd-threaded-jsep-mjs",
       "url": "assets/ort-wasm-simd-threaded.jsep.mjs",
       "cacheName": "uhdr-onnx-wasm-runtime-bundle",
       "kind": "runtime-script",
-      "byteLength": 46595,
-      "sha256": "9a99acd12acc495184c9ea4d458ac9424f8180aacfbc7b8371ed64f9351e4a81"
+      "byteLength": 46676,
+      "sha256": "3d68fa7af88c48894d4b0c8629de12018ab73b77519bc0b05dc8d908ad82749f"
     },
     {
       "id": "ort-wasm-simd-threaded-jspi-mjs",
       "url": "assets/ort-wasm-simd-threaded.jspi.mjs",
       "cacheName": "uhdr-onnx-wasm-runtime-bundle",
       "kind": "runtime-script",
-      "byteLength": 45481,
-      "sha256": "1622f02ae35e41f8df9db21f750ae1d494c1b0df3cb3f9d669ea2be8a69a0417"
+      "byteLength": 49268,
+      "sha256": "f4a22e988ac3c2345e58c823a9254ac15f39271f86241bb2bbda0bc7e6b4dde6"
     },
     {
       "id": "ort-wasm-simd-threaded-asyncify",
       "url": "assets/ort-wasm-simd-threaded.asyncify.wasm",
       "cacheName": "uhdr-onnx-wasm-runtime-bundle",
       "kind": "wasm",
-      "byteLength": 27190919,
-      "sha256": "f33595b9f7ea51aa6f646dd5a2bde6fbb1c7bcde0b9d2b5f240011a09c1830d0"
+      "byteLength": 25749873,
+      "sha256": "503d17cb7411b79781b9fad1cf0978f03cf06b050c7d399c730e914f473bf549"
     },
     {
       "id": "ort-wasm-simd-threaded-jsep",
       "url": "assets/ort-wasm-simd-threaded.jsep.wasm",
       "cacheName": "uhdr-onnx-wasm-runtime-bundle",
       "kind": "wasm",
-      "byteLength": 25014754,
-      "sha256": "2e0a3d0e3f6b7c13ecfaba38c13691fd19c9ed470e72f9d7d8416ca59ab6dbcd"
+      "byteLength": 27797172,
+      "sha256": "db816fadbab47a755170c08f933961e231412ac17f5981f9a62e519708a44dea"
     },
     {
       "id": "ort-wasm-simd-threaded-jspi",
       "url": "assets/ort-wasm-simd-threaded.jspi.wasm",
       "cacheName": "uhdr-onnx-wasm-runtime-bundle",
       "kind": "wasm",
-      "byteLength": 16894865,
-      "sha256": "47989653e231e7184f580c42199463bd6b77470e89d8241e27446193eadeb98b"
+      "byteLength": 16025636,
+      "sha256": "8ef22fea2fec3d90dc2858e0392382cf6800b0855acfd6722ca1390e2fe15c56"
     },
     {
       "id": "ort-wasm-simd-threaded",
       "url": "assets/ort-wasm-simd-threaded.wasm",
       "cacheName": "uhdr-onnx-wasm-runtime-bundle",
       "kind": "wasm",
-      "byteLength": 12361745,
-      "sha256": "be0e129949062ad50290ef94683fac8be5bb6156f709e030b7a5f1661a2f6c17"
+      "byteLength": 13961845,
+      "sha256": "ec8580a9d7b9476ceee52e10a7f94124e4dc71a019d666ed6d4726697c109a4d"
     }
   ]
 }
