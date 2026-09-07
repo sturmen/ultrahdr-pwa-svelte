@@ -1,3 +1,4 @@
+import { assembleUltraHdr } from '../makebetterjpegs-codecs.ts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const processingOrientationMocks = vi.hoisted(() => ({
@@ -147,7 +148,12 @@ describe('processImage generated-path EXIF orientation', () => {
     expect(processingOrientationMocks.encodedJpegDimensions).toEqual([
       { width: 2, height: 4 },
     ]);
-    expect(processingOrientationMocks.encoderSpies.setCompressedBaseImage).toHaveBeenCalledTimes(1);
-    expect(processingOrientationMocks.encoderSpies.setCompressedGainMapImage).toHaveBeenCalledTimes(1);
+    expect(assembleUltraHdr).toHaveBeenCalledTimes(1);
+    expect(assembleUltraHdr).toHaveBeenCalledTimes(1);
   });
 });
+
+vi.mock('../makebetterjpegs-codecs.ts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../makebetterjpegs-codecs.ts')>(),
+  assembleUltraHdr: vi.fn(async () => processingOrientationMocks.encoderSpies.getEncodedData()),
+}));

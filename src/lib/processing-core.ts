@@ -1,7 +1,8 @@
+import { assembleUltraHdr, extractUltraHdr, isUltraHdr } from './makebetterjpegs-codecs.ts';
 import { createPipelineTelemetry } from './pipeline-telemetry.js';
-import { UHDREncoder, UHDRDecoder, isWasmLoaded, isAvailable, isUhdrImage } from './ultrahdr-wasm.js';
+import { UHDREncoder } from './ultrahdr-wasm.js';
+import { ensureMakeBetterJpegsLoaded } from './makebetterjpegs-runtime.ts';
 import {
-    insertExifSegment,
     stripExifSegments,
     normalizeExifOrientationTo1,
     extractExifOrientation,
@@ -28,7 +29,7 @@ import { DEFAULT_MAX_CONTENT_BOOST } from './max-content-boost.js';
 import { releaseHdrIntentSource } from './hdr-intent-source-release.ts';
 import { releaseSdrPixelSource } from './sdr-pixel-source-release.ts';
 import { releaseGmnetGainMapSource } from './gmnet-gain-map-source-release.ts';
-import { releaseCompressedPayloadBag, type CompressedPayloadBag } from './compressed-payload-release.ts';
+import { releaseCompressedPayloadBag } from './compressed-payload-release.ts';
 import {
     decideGeneratedSdrEncodingStrategy,
     decidePreservedUltraHdrRoute,
@@ -360,16 +361,7 @@ export function getConstrainedDimensions(width: number, height: number, maxDimen
  * Ensure WASM encoder is loaded
  * @returns {Promise<void>}
  */
-async function ensureWasmLoaded() {
-    if (!isWasmLoaded()) {
-        console.log('[WASM] Loading libultrahdr WASM module...');
-        await isAvailable();
-    }
-    if (!isWasmLoaded()) {
-        throw new Error('libultrahdr WASM module failed to load');
-    }
-    console.log('[WASM] libultrahdr WASM module loaded');
-}
+
 
 function containsAsciiSequence(haystack: Uint8Array, needle: string): boolean {
     if (!(haystack instanceof Uint8Array) || typeof needle !== 'string' || needle.length === 0) {
@@ -713,30 +705,7 @@ export function extractPreservedJpegComponentsFromMarkers(fileBuffer: Uint8Array
 }
 
 export async function isUhdrImageWithDecoderFallback(fileBuffer: Uint8Array): Promise<boolean> {
-    if (await isUhdrImage(fileBuffer)) {
-        return true;
-    }
-
-    const decoder = new UHDRDecoder();
-    let initialized = false;
-    try {
-        await decoder.init();
-        initialized = true;
-        decoder.setImage(fileBuffer);
-        decoder.probe();
-        const gainMapBytes = decoder.getGainMapImage();
-        if (gainMapBytes instanceof Uint8Array && gainMapBytes.length > 0) {
-            return true;
-        }
-    } catch {
-        // Continue to metadata-marker fallback below.
-    } finally {
-        if (initialized && typeof decoder.destroy === 'function') {
-            decoder.destroy();
-        }
-    }
-
-    return hasHdrGainMapXmpMarkers(fileBuffer);
+    return await isUltraHdr(fileBuffer) || hasHdrGainMapXmpMarkers(fileBuffer);
 }
 
 export {
@@ -822,7 +791,7 @@ export async function processImage(file: File, options: ProcessOptions = {}): Pr
     try {
         await telemetry.runStage('wasm-load', async () => {
             throwIfAborted(mergedOptions.abortSignal);
-            await ensureWasmLoaded();
+            await ensureMakeBetterJpegsLoaded();
         });
 
         let sourceExifBytes = await telemetry.runStage('extract-source-exif', async () => {
@@ -967,17 +936,11 @@ export async function processImage(file: File, options: ProcessOptions = {}): Pr
                         return blob;
                     } else {
                         console.log('[Process] Discarding existing gain map. Extracting base image for lossless preservation.');
-                        const decoder = new UHDRDecoder();
                         try {
-                            await decoder.init();
-                            decoder.setImage(fileBuffer);
-                            decoder.probe();
-                            originalSdrJpegBytes = decoder.getBaseImage();
+                            originalSdrJpegBytes = (await extractComponentsWithDecoderFallback(fileBuffer, telemetry)).baseJpegBytes;
                             originalSdrJpegSource = 'uhdr-base';
                         } catch (e) {
                             console.warn('[Process] Failed to extract base image for lossless preservation', e);
-                        } finally {
-                            decoder.destroy();
                         }
                     }
                 } else {
@@ -1308,72 +1271,13 @@ async function rebuildUhdrFromCompressed(
     telemetry: PipelineTelemetry | null = null,
     exifPayload: Uint8Array | null = null,
 ) {
-    const encoder = new UHDREncoder();
-    if (telemetry) {
-        await telemetry.runStage('rebuild-init-encoder', async () => encoder.init());
-    } else {
-        await encoder.init();
-    }
-
-    try {
-        const quality = options.quality !== undefined ? options.quality : 0.95;
-        const wasmQuality = Math.round(quality * 100);
-
-        const activeMetadata: GainMapMetadata = gainMapMetadata && typeof gainMapMetadata === 'object'
-            ? { ...gainMapMetadata } as GainMapMetadata
-            : buildGainMapMetadata(DEFAULT_MAX_CONTENT_BOOST);
-        const encoderGainMapMetadata: GainMapMetadata = isSingleChannelGainMapMetadata(activeMetadata)
-            ? activeMetadata
-            : toSingleChannelGainMapMetadata(activeMetadata) ?? activeMetadata;
-        if (!isSingleChannelGainMapMetadata(activeMetadata)) {
-            console.warn(
-                '[Process] Normalizing gain-map payload to single-channel metadata for XMP-compatible encoding'
-            );
-        }
-
-        // Strip EXIF from base JPEG if we are going to set it explicitly
-        let strippedBase = baseJpegBytes;
-        if (exifPayload) {
-            strippedBase = stripExifSegments(baseJpegBytes);
-        }
-
-        if (telemetry) {
-            await telemetry.runStage('rebuild-set-base', async () => encoder.setCompressedBaseImage(strippedBase));
-            await telemetry.runStage('rebuild-set-gain-map', async () => encoder.setCompressedGainMapImage(gainMapJpegBytes, encoderGainMapMetadata));
-            if (exifPayload) {
-                await telemetry.runStage('rebuild-set-exif', async () => encoder.setExifData(exifPayload));
-            }
-        } else {
-            encoder.setCompressedBaseImage(strippedBase);
-            encoder.setCompressedGainMapImage(gainMapJpegBytes, encoderGainMapMetadata);
-            if (exifPayload) {
-                encoder.setExifData(exifPayload);
-            }
-        }
-
-        const rebuildBag: CompressedPayloadBag = {
-            baseJpeg: strippedBase,
-            gainMapJpeg: gainMapJpegBytes,
-            exif: exifPayload,
-        };
-        releaseCompressedPayloadBag(rebuildBag, globalThis, 'post-rebuild-set-compressed-payloads');
-        strippedBase = new Uint8Array(0);
-        gainMapJpegBytes = new Uint8Array(0);
-
-        if (telemetry) {
-            await telemetry.runStage('rebuild-encode', async () => encoder.encode(wasmQuality));
-        } else {
-            encoder.encode(wasmQuality);
-        }
-
-        const jpegData = encoder.getEncodedData();
-        if (!jpegData) {
-            throw new Error('Encoding failed during rebuild: no output data');
-        }
-        return jpegData;
-    } finally {
-        encoder.destroy();
-    }
+    const activeMetadata = gainMapMetadata ?? buildGainMapMetadata(DEFAULT_MAX_CONTENT_BOOST);
+    const metadata = isSingleChannelGainMapMetadata(activeMetadata)
+        ? activeMetadata
+        : toSingleChannelGainMapMetadata(activeMetadata) ?? activeMetadata;
+    const assemble = () => assembleUltraHdr(baseJpegBytes, gainMapJpegBytes, metadata,
+        options.stripExif ? null : exifPayload);
+    return telemetry ? telemetry.runStage('rebuild-encode', assemble) : assemble();
 }
 
 /**
@@ -1383,53 +1287,14 @@ export async function extractComponentsWithDecoderFallback(
     fileBuffer: Uint8Array,
     telemetry: PipelineTelemetry | null = null,
 ) {
-    let baseJpegBytes: Uint8Array;
-    let gainMapJpegBytes: Uint8Array;
-    let gainMapMetadata: GainMapMetadata;
-    const decoder = new UHDRDecoder();
     try {
-        try {
-            if (telemetry) {
-                await telemetry.runStage('extract-init-decoder', async () => decoder.init());
-                await telemetry.runStage('extract-probe-source', async () => {
-                    decoder.setImage(fileBuffer);
-                    decoder.probe();
-                });
-                baseJpegBytes = await telemetry.runStage('extract-base-image', async () => decoder.getBaseImage());
-                gainMapJpegBytes = await telemetry.runStage('extract-gain-map-image', async () => decoder.getGainMapImage());
-                gainMapMetadata = await telemetry.runStage('extract-metadata', async () => decoder.getGainMapMetadata());
-            } else {
-                await decoder.init();
-                decoder.setImage(fileBuffer);
-                decoder.probe();
-                baseJpegBytes = decoder.getBaseImage();
-                gainMapJpegBytes = decoder.getGainMapImage();
-                gainMapMetadata = decoder.getGainMapMetadata();
-            }
-        } catch (decoderExtractionError) {
-            console.warn(
-                '[Process] Decoder-based extraction failed; trying marker-based component extraction.',
-                decoderExtractionError
-            );
-            if (telemetry) {
-                const markerFallbackResult = await telemetry.runStage(
-                    'extract-fallback-components',
-                    async () => extractPreservedJpegComponentsFromMarkers(fileBuffer)
-                );
-                baseJpegBytes = markerFallbackResult.baseJpegBytes;
-                gainMapJpegBytes = markerFallbackResult.gainMapJpegBytes;
-                gainMapMetadata = markerFallbackResult.gainMapMetadata;
-            } else {
-                const markerFallbackResult = extractPreservedJpegComponentsFromMarkers(fileBuffer);
-                baseJpegBytes = markerFallbackResult.baseJpegBytes;
-                gainMapJpegBytes = markerFallbackResult.gainMapJpegBytes;
-                gainMapMetadata = markerFallbackResult.gainMapMetadata;
-            }
-        }
-        const baseDimensions = parseJpegDimensions(baseJpegBytes);
-        return { baseJpegBytes, gainMapJpegBytes, gainMapMetadata, baseDimensions };
-    } finally {
-        decoder.destroy();
+        return telemetry
+            ? await telemetry.runStage('extract-components', () => extractUltraHdr(fileBuffer))
+            : await extractUltraHdr(fileBuffer);
+    } catch {
+        // Keep the existing GContainer/legacy fallback for inputs without MPF.
+        const fallback = async () => extractPreservedJpegComponentsFromMarkers(fileBuffer);
+        return telemetry ? telemetry.runStage('extract-fallback-components', fallback) : fallback();
     }
 }
 
@@ -1741,237 +1606,168 @@ export async function compressImages(
     const originalSdrJpegBytes = options.originalSdrJpegBytes || null;
     const sourceAutoRotation = options.sourceAutoRotation ?? 0;
     const quality = options.quality !== undefined ? options.quality : 0.95;
-    const wasmQuality = Math.round(quality * 100);
     const rotation = ((options.rotation || 0) % 360 + 360) % 360;
     const maxContentBoost = options.maxContentBoost ?? DEFAULT_MAX_CONTENT_BOOST;
     const gainMapMetadata = metadata || buildGainMapMetadata(maxContentBoost);
     const compressedMetadata = {
-        gainMapMin: gainMapMetadata.gainMapMin,
-        gainMapMax: gainMapMetadata.gainMapMax,
-        gamma: gainMapMetadata.gamma,
-        offsetSdr: gainMapMetadata.offsetSdr,
-        offsetHdr: gainMapMetadata.offsetHdr,
-        hdrCapacityMin: gainMapMetadata.hdrCapacityMin,
-        hdrCapacityMax: gainMapMetadata.hdrCapacityMax
+    gainMapMin: gainMapMetadata.gainMapMin,
+    gainMapMax: gainMapMetadata.gainMapMax,
+    gamma: gainMapMetadata.gamma,
+    offsetSdr: gainMapMetadata.offsetSdr,
+    offsetHdr: gainMapMetadata.offsetHdr,
+    hdrCapacityMin: gainMapMetadata.hdrCapacityMin,
+    hdrCapacityMax: gainMapMetadata.hdrCapacityMax
     };
 
-    // Initialize WASM encoder
-    const encoder = new UHDREncoder();
-    if (telemetry) {
-        await telemetry.runStage('encode-init', async () => encoder.init());
-    } else {
-        await encoder.init();
+    const rotatedSdrImageData = rotation !== 0 ?
+        (telemetry ?
+            await telemetry.runStage('rotate-sdr-image', async () => transformImageData(sdrImageData, { degrees: rotation })) :
+            await transformImageData(sdrImageData, { degrees: rotation })) :
+        sdrImageData;
+    const rotatedGainMapImageData = rotation !== 0 ?
+        (telemetry ?
+            await telemetry.runStage('rotate-gain-map-image', async () => transformImageData(gainMapImageData, { degrees: rotation })) :
+            await transformImageData(gainMapImageData, { degrees: rotation })) :
+        gainMapImageData;
+
+    const gainMapIsMonochrome = isMonochromeGainMapImageData(rotatedGainMapImageData);
+    const gainMapMetadataIsSingleChannel = isSingleChannelGainMapMetadata(compressedMetadata);
+    const needsSingleChannelNormalization = !gainMapIsMonochrome || !gainMapMetadataIsSingleChannel;
+    const encoderGainMapImageData = needsSingleChannelNormalization && !gainMapIsMonochrome ?
+        toMonochromeGainMapImageData(rotatedGainMapImageData) :
+        rotatedGainMapImageData;
+    const encoderGainMapMetadata: GainMapMetadata = needsSingleChannelNormalization ?
+        toSingleChannelGainMapMetadata(compressedMetadata) ?? compressedMetadata :
+        compressedMetadata;
+
+    if (needsSingleChannelNormalization) {
+        console.warn(
+            '[Process] Normalizing gain-map payload to single-channel metadata for XMP-compatible encoding'
+        );
     }
 
-    try {
-        const rotatedSdrImageData = rotation !== 0 ?
-            (telemetry ?
-                await telemetry.runStage('rotate-sdr-image', async () => transformImageData(sdrImageData, { degrees: rotation })) :
-                await transformImageData(sdrImageData, { degrees: rotation })) :
-            sdrImageData;
-        const rotatedGainMapImageData = rotation !== 0 ?
-            (telemetry ?
-                await telemetry.runStage('rotate-gain-map-image', async () => transformImageData(gainMapImageData, { degrees: rotation })) :
-                await transformImageData(gainMapImageData, { degrees: rotation })) :
-            gainMapImageData;
+    const createJpegliProgressOptions = (stage: string, label: string) => {
+        if (!telemetry) {
+            return {};
+        }
+        return {
+            onProgress: (stageProgress: number, metadata: Record<string, unknown> = {}) => {
+                const numericProgress = Number(stageProgress);
+                const clampedProgress = Number.isFinite(numericProgress)
+                    ? Math.max(0, Math.min(100, numericProgress))
+                    : 0;
+                telemetry.emitStageProgress(stage, clampedProgress, {
+                    note: `${label} ${Math.round(clampedProgress)}%`,
+                    ...(metadata && typeof metadata === 'object' ? metadata : {}),
+                });
+            },
+            chunkRows: options.jpegliChunkRows,
+        };
+    };
 
-        const gainMapIsMonochrome = isMonochromeGainMapImageData(rotatedGainMapImageData);
-        const gainMapMetadataIsSingleChannel = isSingleChannelGainMapMetadata(compressedMetadata);
-        const needsSingleChannelNormalization = !gainMapIsMonochrome || !gainMapMetadataIsSingleChannel;
-        const encoderGainMapImageData = needsSingleChannelNormalization && !gainMapIsMonochrome ?
-            toMonochromeGainMapImageData(rotatedGainMapImageData) :
-            rotatedGainMapImageData;
-        const encoderGainMapMetadata: GainMapMetadata = needsSingleChannelNormalization ?
-            toSingleChannelGainMapMetadata(compressedMetadata) ?? compressedMetadata :
-            compressedMetadata;
+    const encoderFn = async (data: ImageData, q: number, encodeOptions: JpegliEncodeOptions = {}) =>
+        await imageDataToJpegBytes(data, q, encodeOptions);
 
-        if (needsSingleChannelNormalization) {
-            console.warn(
-                '[Process] Normalizing gain-map payload to single-channel metadata for XMP-compatible encoding'
+    console.log("[start] encode-sdr-to-jpeg")
+    let sdrJpegBytes;
+    if (telemetry) {
+        telemetry.emitStageProgress('encode-sdr-to-jpeg', 0, {
+            note: 'Encoding SDR JPEG 0%',
+        });
+    }
+    const canBypassSdrEncoding = decideGeneratedSdrEncodingStrategy({
+        originalSdrJpegBytes,
+        rotation,
+        sourceAutoRotation,
+        sourceOrientationTransform: null,
+    }) === 'bypass-sdr-encode';
+    console.log(
+        `[Orientation] SDR bypass decision: hasOriginal=${originalSdrJpegBytes instanceof Uint8Array}, rotation=${rotation}, sourceAutoRotation=${formatAutoRotationForLog(sourceAutoRotation)}, canBypass=${canBypassSdrEncoding}`
+    );
+    if (canBypassSdrEncoding) {
+        console.log("[Process] Bypassing SDR encoding: Utilizing lossless original SDR JPEG bytes");
+        const originalBytes = originalSdrJpegBytes!;
+        if (telemetry) {
+            sdrJpegBytes = await telemetry.runStage('encode-sdr-to-jpeg', async () => stripExifSegments(originalBytes));
+        } else {
+            sdrJpegBytes = stripExifSegments(originalBytes);
+        }
+    } else {
+        if (originalSdrJpegBytes instanceof Uint8Array && rotation === 0 && sourceAutoRotation !== 0) {
+            console.log(
+                `[Orientation] Skipping SDR bypass because source orientation is not normalized (sourceAutoRotation=${formatAutoRotationForLog(sourceAutoRotation)})`
             );
         }
-
-        const createJpegliProgressOptions = (stage: string, label: string) => {
-            if (!telemetry) {
-                return {};
-            }
-            return {
-                onProgress: (stageProgress: number, metadata: Record<string, unknown> = {}) => {
-                    const numericProgress = Number(stageProgress);
-                    const clampedProgress = Number.isFinite(numericProgress)
-                        ? Math.max(0, Math.min(100, numericProgress))
-                        : 0;
-                    telemetry.emitStageProgress(stage, clampedProgress, {
-                        note: `${label} ${Math.round(clampedProgress)}%`,
-                        ...(metadata && typeof metadata === 'object' ? metadata : {}),
-                    });
-                },
-                chunkRows: options.jpegliChunkRows,
-            };
-        };
-
-        const encoderFn = async (data: ImageData, q: number, encodeOptions: JpegliEncodeOptions = {}) =>
-            await imageDataToJpegBytes(data, q, encodeOptions);
-
-        console.log("[start] encode-sdr-to-jpeg")
-        let sdrJpegBytes;
-        if (telemetry) {
-            telemetry.emitStageProgress('encode-sdr-to-jpeg', 0, {
-                note: 'Encoding SDR JPEG 0%',
-            });
-        }
-        const canBypassSdrEncoding = decideGeneratedSdrEncodingStrategy({
-            originalSdrJpegBytes,
-            rotation,
-            sourceAutoRotation,
-            sourceOrientationTransform: null,
-        }) === 'bypass-sdr-encode';
-        console.log(
-            `[Orientation] SDR bypass decision: hasOriginal=${originalSdrJpegBytes instanceof Uint8Array}, rotation=${rotation}, sourceAutoRotation=${formatAutoRotationForLog(sourceAutoRotation)}, canBypass=${canBypassSdrEncoding}`
-        );
-        if (canBypassSdrEncoding) {
-            console.log("[Process] Bypassing SDR encoding: Utilizing lossless original SDR JPEG bytes");
-            const originalBytes = originalSdrJpegBytes!;
-            if (telemetry) {
-                sdrJpegBytes = await telemetry.runStage('encode-sdr-to-jpeg', async () => stripExifSegments(originalBytes));
-            } else {
-                sdrJpegBytes = stripExifSegments(originalBytes);
-            }
-        } else {
-            if (originalSdrJpegBytes instanceof Uint8Array && rotation === 0 && sourceAutoRotation !== 0) {
-                console.log(
-                    `[Orientation] Skipping SDR bypass because source orientation is not normalized (sourceAutoRotation=${formatAutoRotationForLog(sourceAutoRotation)})`
-                );
-            }
-            sdrJpegBytes = telemetry ?
-                await telemetry.runStage(
-                    'encode-sdr-to-jpeg',
-                    async () => encoderFn(
-                        rotatedSdrImageData,
-                        quality,
-                        createJpegliProgressOptions('encode-sdr-to-jpeg', 'Encoding SDR JPEG'),
-                    )
-                ) :
-                await encoderFn(
+        sdrJpegBytes = telemetry ?
+            await telemetry.runStage(
+                'encode-sdr-to-jpeg',
+                async () => encoderFn(
                     rotatedSdrImageData,
                     quality,
                     createJpegliProgressOptions('encode-sdr-to-jpeg', 'Encoding SDR JPEG'),
-                );
-            if (telemetry) {
-                telemetry.emitStageProgress('encode-sdr-to-jpeg', 100, {
-                    note: 'Encoding SDR JPEG 100%',
-                });
-            }
-        }
-        console.log("[end] encode-sdr-to-jpeg success")
-        if (rotation !== 0) {
-            releaseSdrPixelSource(rotatedSdrImageData, globalThis, 'post-encode-sdr-to-jpeg');
-        }
-        console.log("[start] encode-gain-map-to-jpeg")
-        if (telemetry) {
-            telemetry.emitStageProgress('encode-gain-map-to-jpeg', 0, {
-                note: 'Encoding gain map JPEG 0%',
-            });
-        }
-        let gainMapJpegBytes = telemetry ?
-            await telemetry.runStage(
-                'encode-gain-map-to-jpeg',
-                async () => encoderFn(
-                    encoderGainMapImageData,
-                    quality,
-                    createJpegliProgressOptions('encode-gain-map-to-jpeg', 'Encoding gain map JPEG'),
                 )
             ) :
-                await encoderFn(
-                    encoderGainMapImageData,
-                    quality,
-                    createJpegliProgressOptions('encode-gain-map-to-jpeg', 'Encoding gain map JPEG'),
-                );
-        if (telemetry) {
-            telemetry.emitStageProgress('encode-gain-map-to-jpeg', 100, {
-                note: 'Encoding gain map JPEG 100%',
-            });
-        }
-        console.log("[end] encode-gain-map-to-jpeg success")
-        releaseGmnetGainMapSource(encoderGainMapImageData, globalThis, 'post-encode-gain-map');
-        let finalExifPayload: Uint8Array | null = exifPayload;
-        if (finalExifPayload instanceof Uint8Array && finalExifPayload.length > 0) {
-            const inputOrientation = extractExifOrientation(finalExifPayload);
-            console.log(
-                `[Orientation] Normalizing outgoing EXIF orientation from ${inputOrientation} to 1 before encode`
+            await encoderFn(
+                rotatedSdrImageData,
+                quality,
+                createJpegliProgressOptions('encode-sdr-to-jpeg', 'Encoding SDR JPEG'),
             );
-            finalExifPayload = normalizeExifOrientationTo1(finalExifPayload);
-            if (finalExifPayload.length + 2 > 0xffff) {
-                console.warn('Skipping EXIF insertion: payload exceeds JPEG APP1 segment size limit');
-                finalExifPayload = null;
-            }
-        }
-
-        let baseJpegForEncoder =
-            !options.stripExif && finalExifPayload instanceof Uint8Array && finalExifPayload.length > 0 ?
-                insertExifSegment(sdrJpegBytes, finalExifPayload) :
-                sdrJpegBytes;
-        console.log("exif processing of JPEG done (or skipped)")
-
         if (telemetry) {
-            await telemetry.runStage('encode-set-base-image', async () => {
-                encoder.setCompressedBaseImage(baseJpegForEncoder);
+            telemetry.emitStageProgress('encode-sdr-to-jpeg', 100, {
+                note: 'Encoding SDR JPEG 100%',
             });
-            await telemetry.runStage('encode-set-gain-map-image', async () => {
-                encoder.setCompressedGainMapImage(gainMapJpegBytes, encoderGainMapMetadata);
-            });
-        } else {
-            encoder.setCompressedBaseImage(baseJpegForEncoder);
-            encoder.setCompressedGainMapImage(gainMapJpegBytes, encoderGainMapMetadata);
         }
-
-        if (!options.stripExif && finalExifPayload instanceof Uint8Array && finalExifPayload.length > 0) {
-            const exifForEncoder = finalExifPayload;
-            if (telemetry) {
-                await telemetry.runStage('encode-set-exif', async () => {
-                    encoder.setExifData(exifForEncoder);
-                });
-            } else {
-                encoder.setExifData(exifForEncoder);
-            }
-        }
-
-        const compressedPayloadBag: CompressedPayloadBag = {
-            baseJpeg: baseJpegForEncoder,
-            gainMapJpeg: gainMapJpegBytes,
-            exif: finalExifPayload,
-        };
-        if (sdrJpegBytes !== baseJpegForEncoder) {
-            compressedPayloadBag.sdrJpeg = sdrJpegBytes;
-        }
-        releaseCompressedPayloadBag(compressedPayloadBag, globalThis, 'post-set-compressed-payloads');
-        sdrJpegBytes = new Uint8Array(0);
-        baseJpegForEncoder = new Uint8Array(0);
-        gainMapJpegBytes = new Uint8Array(0);
-        finalExifPayload = null;
-
-        // Encode to UltraHDR JPEG.
-        if (telemetry) {
-            await telemetry.runStage('encode-ultrahdr', async () => {
-                encoder.encode(wasmQuality);
-            });
-        } else {
-            encoder.encode(wasmQuality);
-        }
-
-        // Get the encoded data.
-        const jpegData = encoder.getEncodedData();
-        if (!jpegData) {
-            throw new Error('Encoding failed: no output data');
-        }
-
-        return {
-            sdr: jpegData,
-            gainMap: new Uint8Array(0)
-        };
-    } finally {
-        encoder.destroy();
     }
+    console.log("[end] encode-sdr-to-jpeg success")
+    if (rotation !== 0) {
+        releaseSdrPixelSource(rotatedSdrImageData, globalThis, 'post-encode-sdr-to-jpeg');
+    }
+    console.log("[start] encode-gain-map-to-jpeg")
+    if (telemetry) {
+        telemetry.emitStageProgress('encode-gain-map-to-jpeg', 0, {
+            note: 'Encoding gain map JPEG 0%',
+        });
+    }
+    let gainMapJpegBytes = telemetry ?
+        await telemetry.runStage(
+            'encode-gain-map-to-jpeg',
+            async () => encoderFn(
+                encoderGainMapImageData,
+                quality,
+                createJpegliProgressOptions('encode-gain-map-to-jpeg', 'Encoding gain map JPEG'),
+            )
+        ) :
+            await encoderFn(
+                encoderGainMapImageData,
+                quality,
+                createJpegliProgressOptions('encode-gain-map-to-jpeg', 'Encoding gain map JPEG'),
+            );
+    if (telemetry) {
+        telemetry.emitStageProgress('encode-gain-map-to-jpeg', 100, {
+            note: 'Encoding gain map JPEG 100%',
+        });
+    }
+    console.log("[end] encode-gain-map-to-jpeg success")
+    releaseGmnetGainMapSource(encoderGainMapImageData, globalThis, 'post-encode-gain-map');
+    let finalExifPayload: Uint8Array | null = exifPayload;
+    if (finalExifPayload instanceof Uint8Array && finalExifPayload.length > 0) {
+        const inputOrientation = extractExifOrientation(finalExifPayload);
+        console.log(
+            `[Orientation] Normalizing outgoing EXIF orientation from ${inputOrientation} to 1 before encode`
+        );
+        finalExifPayload = normalizeExifOrientationTo1(finalExifPayload);
+        if (finalExifPayload.length + 2 > 0xffff) {
+            console.warn('Skipping EXIF insertion: payload exceeds JPEG APP1 segment size limit');
+            finalExifPayload = null;
+        }
+    }
+
+    const assemble = () => assembleUltraHdr(sdrJpegBytes, gainMapJpegBytes,
+        encoderGainMapMetadata, options.stripExif ? null : finalExifPayload);
+    const jpegData = telemetry ? await telemetry.runStage('encode-ultrahdr', assemble) : await assemble();
+    releaseCompressedPayloadBag({ baseJpeg: sdrJpegBytes, gainMapJpeg: gainMapJpegBytes, exif: finalExifPayload },
+        globalThis, 'post-set-compressed-payloads');
+    return { sdr: jpegData, gainMap: new Uint8Array(0) };
 }
 
 /**

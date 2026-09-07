@@ -1,3 +1,4 @@
+import { assembleUltraHdr } from '../makebetterjpegs-codecs.ts';
 /**
  * @vitest-environment jsdom
  */
@@ -111,14 +112,11 @@ describe('processImage metadata forwarding', () => {
       discardGainMap: true,
     });
 
-    expect(encoderSpies.setCompressedGainMapImage).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
+    expect(vi.mocked(assembleUltraHdr).mock.calls.map(call => [call[1], call[2]])).toContainEqual([expect.anything(), expect.objectContaining({
         gainMapMax: [9.9, 9.9, 9.9],
         hdrCapacityMax: 9.9,
         gamma: [1.1, 1.1, 1.1],
-      }),
-    );
+      })]);
   });
 
   it('preserves imported gain-map metadata unchanged for preserved HEIC inputs', async () => {
@@ -149,10 +147,7 @@ describe('processImage metadata forwarding', () => {
       discardGainMap: false,
     });
 
-    expect(encoderSpies.setCompressedGainMapImage).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining(preservedMetadata),
-    );
+    expect(vi.mocked(assembleUltraHdr).mock.calls.map(call => [call[1], call[2]])).toContainEqual([expect.anything(), expect.objectContaining(preservedMetadata)]);
   });
 
   it('falls back to synthesized metadata from imported gain-map headroom when full metadata is absent', async () => {
@@ -174,13 +169,10 @@ describe('processImage metadata forwarding', () => {
       discardGainMap: false,
     });
 
-    expect(encoderSpies.setCompressedGainMapImage).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
+    expect(vi.mocked(assembleUltraHdr).mock.calls.map(call => [call[1], call[2]])).toContainEqual([expect.anything(), expect.objectContaining({
         gainMapMax: [6.5, 6.5, 6.5],
         hdrCapacityMax: 6.5,
-      }),
-    );
+      })]);
   });
 
   it('uses generated metadata when a preserved HEIC gain map is discarded', async () => {
@@ -203,12 +195,14 @@ describe('processImage metadata forwarding', () => {
       discardGainMap: true,
     });
 
-    expect(encoderSpies.setCompressedGainMapImage).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
+    expect(vi.mocked(assembleUltraHdr).mock.calls.map(call => [call[1], call[2]])).toContainEqual([expect.anything(), expect.objectContaining({
         gainMapMax: [9.9, 9.9, 9.9],
         hdrCapacityMax: 9.9,
-      }),
-    );
+      })]);
   });
 });
+
+vi.mock('../makebetterjpegs-codecs.ts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../makebetterjpegs-codecs.ts')>(),
+  assembleUltraHdr: vi.fn(async () => encoderSpies.getEncodedData()),
+}));

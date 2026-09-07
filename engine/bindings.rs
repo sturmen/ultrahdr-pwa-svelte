@@ -101,6 +101,11 @@ impl UltraHdrComponents {
 }
 
 #[wasm_bindgen]
+pub fn is_ultrahdr(input: &[u8]) -> bool {
+    matches!(crate::uhdr::decode(input), Ok(Some(_)))
+}
+
+#[wasm_bindgen]
 pub fn extract_ultrahdr(input: &[u8]) -> Result<UltraHdrComponents, JsValue> {
     let decoded = crate::uhdr::decode(input).map_err(error)?
         .ok_or_else(|| error("JPEG has no interpretable gain map"))?;
@@ -125,6 +130,7 @@ pub fn assemble_ultrahdr(
     metadata.alternate_hdr_headroom = input.alternate_hdr_headroom;
     metadata.use_base_color_space = input.use_base_color_space;
     metadata.backward_direction = input.backward_direction;
+    metadata.validate().map_err(error)?;
     let source = crate::engine::SourceMetadata {
         icc: crate::exif::extract_icc_profile_payload(base),
         ..Default::default()

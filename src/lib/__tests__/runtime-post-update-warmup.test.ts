@@ -14,6 +14,18 @@ describe('runtime post-update warmup', () => {
     }).__ultrahdrDiagnosticsRecorder;
   });
 
+  it('warms the shared codec without allocating the optional native HDR runtime', async () => {
+    const warmCodec = vi.fn(async () => undefined);
+    await expect(warmRuntimeForUpdatedAssetVersion({
+      assetVersion: 'shared-codec-v1',
+      runtime: window,
+      loadJpegliBootstrap: async () => warmCodec,
+    })).resolves.toBe(true);
+    expect(warmCodec).toHaveBeenCalledTimes(1);
+    expect(getSharedDiagnosticsRecorder(window).getEvents().map(event => event.name))
+      .toContain('asset-version-runtime-warmup-completed');
+  });
+
   it('warms jpegli and ultrahdr runtimes the first time a new asset version launches', async () => {
     const steps: string[] = [];
     const warmJpegli = vi.fn(async () => {

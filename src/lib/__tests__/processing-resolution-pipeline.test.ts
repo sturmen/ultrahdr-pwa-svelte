@@ -1,3 +1,4 @@
+import { assembleUltraHdr } from '../makebetterjpegs-codecs.ts';
 import { IMAGE_MAX_LONG_EDGE } from '../constants.ts';
 /**
  * @vitest-environment jsdom
@@ -227,8 +228,8 @@ describe('processing fixed-resolution generated pipeline', () => {
     });
 
     expect(jpegBitstreamRotations).toHaveLength(0);
-    expect(encoderSpies.setExifData).toHaveBeenCalledTimes(1);
-    const [normalizedExif] = encoderSpies.setExifData.mock.calls[0];
+    expect(assembleUltraHdr).toHaveBeenCalledTimes(1);
+    const [normalizedExif] = vi.mocked(assembleUltraHdr).mock.calls.map(call => [call[3]])[0];
     expect(normalizedExif).toBeInstanceOf(Uint8Array);
     expect(normalizedExif[24]).toBe(1);
     expect(normalizedExif[25]).toBe(0);
@@ -270,11 +271,11 @@ describe('processing fixed-resolution generated pipeline', () => {
       transform: '90',
       options: { trim: false, perfect: true },
     });
-    expect(encoderSpies.setCompressedBaseImage).toHaveBeenCalledTimes(1);
-    const [baseBytes] = encoderSpies.setCompressedBaseImage.mock.calls[0];
+    expect(assembleUltraHdr).toHaveBeenCalledTimes(1);
+    const [baseBytes] = vi.mocked(assembleUltraHdr).mock.calls.map(call => [call[0]])[0];
     expect(baseBytes).toBeInstanceOf(Uint8Array);
     expect(baseBytes.length).toBeGreaterThan(4);
-    expect(encoderSpies.setExifData).not.toHaveBeenCalled();
+    expect(vi.mocked(assembleUltraHdr).mock.calls.every(call => call[3] == null)).toBe(true);
   }, 15_000);
 
   it('falls back to decode/re-encode path when lossless orientation normalization fails', async () => {
@@ -298,8 +299,8 @@ describe('processing fixed-resolution generated pipeline', () => {
       '90',
       { trim: false, perfect: true },
     );
-    expect(encoderSpies.setCompressedBaseImage).toHaveBeenCalledTimes(1);
-    const [baseBytes] = encoderSpies.setCompressedBaseImage.mock.calls[0];
+    expect(assembleUltraHdr).toHaveBeenCalledTimes(1);
+    const [baseBytes] = vi.mocked(assembleUltraHdr).mock.calls.map(call => [call[0]])[0];
     expect(baseBytes).toBeInstanceOf(Uint8Array);
     expect(baseBytes.length).toBe(4);
   });
@@ -468,3 +469,8 @@ describe('processing fixed-resolution generated pipeline', () => {
     ).toBe(false);
   });
 });
+
+vi.mock('../makebetterjpegs-codecs.ts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../makebetterjpegs-codecs.ts')>(),
+  assembleUltraHdr: vi.fn(async () => encoderSpies.getEncodedData()),
+}));

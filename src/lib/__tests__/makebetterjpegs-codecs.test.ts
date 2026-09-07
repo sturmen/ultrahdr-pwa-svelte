@@ -49,6 +49,24 @@ describe('makebetterjpegs real WASM codec contract', () => {
     expect(() => decode_raster(new Uint8Array())).toThrow();
   });
 
+  it('preserves every scan when assembling progressive JPEG components', async () => {
+    const base = await encode_jpeg(32, 17, 95, false, (row: number, bytes: Uint8Array) => {
+      for (let i = 0; i < bytes.length; i += 4) bytes.set([(i + row) % 256, 91, 182, 255], i);
+    });
+    const gain = await encode_jpeg(16, 8, 95, true, (_row: number, bytes: Uint8Array) => bytes.fill(128));
+    const source = extract_ultrahdr(new Uint8Array(await readFile('fixtures/test_hdr_jpeg_gainmap.jpg')));
+    try {
+      const output = assemble_ultrahdr(base, gain, source.metadata(), undefined);
+      const components = extract_ultrahdr(output);
+      try {
+        const before = decode_raster(base);
+        const after = decode_raster(components.base_jpeg());
+        try { expect(after.rgba()).toEqual(before.rgba()); }
+        finally { before.free(); after.free(); }
+      } finally { components.free(); }
+    } finally { source.free(); }
+  });
+
   it('round trips preserved JPEG components and imported headroom', async () => {
     const bytes = new Uint8Array(await readFile('fixtures/test_hdr_jpeg_gainmap.jpg'));
     const source = extract_ultrahdr(bytes);

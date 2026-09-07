@@ -78,3 +78,19 @@ these contracts merely to delete more lines.
   determinism, quality boundaries, progress, metadata, and heap release.
 - Validation: 800 tests passed, 1 skipped; TypeScript/Svelte checks clean;
   production build passed. Real JPEG fixture determinism integration passed.
+
+## Ultra HDR container checkpoint
+
+- Compressed assembly, structural probing, and primary/gain-map extraction
+  now use makebetterjpegs. The full preserved-JPEG processing path passes on
+  a real fixture without loading the native HDR runtime.
+- Retained the existing GContainer/legacy marker fallback: upstream requires
+  MPF and cannot replace those compatibility paths without losing inputs.
+- Real progressive-JPEG tests reproduced upstream truncation after the first
+  scan. `engine/progressive-primary.patch` fixes the staged build copy using
+  the dependency's primary-bounds parser; the sibling checkout stays unchanged.
+  The patch is explicit and fails to apply when upstream changes incompatibly.
+- Adapter tests check decoded pixel identity, linear/log2 metadata conversion,
+  invalid metadata, EXIF retention/stripping/orientation, and heap release.
+- Startup warmup compiles the shared engine only. The retained packed HDR
+  encoder is initialized when an HDR-intent file actually needs it.

@@ -1,3 +1,4 @@
+import { assembleUltraHdr } from '../makebetterjpegs-codecs.ts';
 /**
  * @vitest-environment jsdom
  */
@@ -95,6 +96,11 @@ describe('processing-core lazy imports', () => {
     });
 
     expect(result).toBeInstanceOf(Blob);
-    expect(encoderSpies.encode).toHaveBeenCalledTimes(1);
+    expect(assembleUltraHdr).toHaveBeenCalledTimes(1);
   });
 });
+
+vi.mock('../makebetterjpegs-codecs.ts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../makebetterjpegs-codecs.ts')>(),
+  assembleUltraHdr: vi.fn(async () => encoderSpies.getEncodedData()),
+}));

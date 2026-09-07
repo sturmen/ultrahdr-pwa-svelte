@@ -5,9 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const processHeicMock = vi.hoisted(() => vi.fn(async (file) => file));
+const processHeicMock = vi.hoisted(() => vi.fn(async (file: File) => file));
 const processHeifHdrMock = vi.hoisted(() => vi.fn());
-const processTiffMock = vi.hoisted(() => vi.fn(async (file) => file));
+const processTiffMock = vi.hoisted(() => vi.fn(async (file: File) => file));
 
 vi.mock('../gain-map-generator.js', () => ({
   GmnetGainMapGenerator: vi.fn(),
@@ -55,17 +55,17 @@ vi.mock('../ultrahdr-wasm.js', () => ({
   UHDREncoder: vi.fn(),
 }));
 
-function makeFile(name, type, bytes = [1, 2, 3, 4]) {
+function makeFile(name: string, type: string, bytes: number[] = [1, 2, 3, 4]) {
   return new File([new Uint8Array(bytes)], name, { type });
 }
 
-function loadMediaFile(relativePath, type) {
+function loadMediaFile(relativePath: string, type: string) {
   const absolutePath = path.resolve(relativePath);
   const bytes = fs.readFileSync(absolutePath);
   return new File([bytes], path.basename(relativePath), { type });
 }
 
-function makeImageDataLike(rgba) {
+function makeImageDataLike(rgba: number[]) {
   return {
     data: new Uint8ClampedArray(rgba),
     width: 1,
@@ -76,9 +76,9 @@ function makeImageDataLike(rgba) {
 describe('classifyInputProcessingPath', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    processHeicMock.mockImplementation(async (file) => file);
+    processHeicMock.mockImplementation(async (file: File) => file);
     processHeifHdrMock.mockReset();
-    processTiffMock.mockImplementation(async (file) => file);
+    processTiffMock.mockImplementation(async (file: File) => file);
   });
 
   it('classifies SDR JPEG input as generated', async () => {
@@ -91,11 +91,9 @@ describe('classifyInputProcessingPath', () => {
 
   it('classifies UltraHDR JPEG input with existing gain map as preserved', async () => {
     const { classifyInputProcessingPath } = await import('../processing-core.js');
-    const { isUhdrImage } = await import('../ultrahdr-wasm.js');
-    isUhdrImage.mockResolvedValue(true);
 
     await expect(
-      classifyInputProcessingPath(makeFile('test_hdr_jpeg_gainmap.jpg', 'image/jpeg')),
+      classifyInputProcessingPath(loadMediaFile('fixtures/test_hdr_jpeg_gainmap.jpg', 'image/jpeg')),
     ).resolves.toBe('preserved');
   });
 

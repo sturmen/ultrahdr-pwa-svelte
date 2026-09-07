@@ -24,6 +24,10 @@ for (const name of ['Cargo.toml', 'Cargo.lock', 'build.rs', 'src']) {
 const library = readFileSync(resolve(staged, 'src/lib.rs'), 'utf8');
 writeFileSync(resolve(staged, 'src/lib.rs'), `${library}\n#[cfg(target_arch = "wasm32")]\nmod pwa;\n`);
 cpSync(resolve(root, 'engine/bindings.rs'), resolve(staged, 'src/pwa.rs'));
+// Remove this compatibility patch once upstream preserves progressive scans.
+execFileSync('patch', ['--batch', '--forward', '-p1', '-i', resolve(root, 'engine/progressive-primary.patch')], {
+  cwd: staged, stdio: 'inherit',
+});
 
 execFileSync('cargo', [
   'build', '--manifest-path', resolve(staged, 'Cargo.toml'), '--locked', '--offline',

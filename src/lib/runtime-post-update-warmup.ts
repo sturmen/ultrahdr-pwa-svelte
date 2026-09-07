@@ -53,16 +53,6 @@ async function loadDefaultJpegliBootstrap(): Promise<WarmupBootstrap> {
   return module.bootstrapJpegliRuntime;
 }
 
-async function loadDefaultUltraHdrBootstrap(): Promise<WarmupBootstrap> {
-  const module = await import('./ultrahdr-wasm.js');
-  return async () => {
-    const available = await module.isAvailable();
-    if (!available) {
-      throw new Error('UltraHDR runtime warmup failed.');
-    }
-  };
-}
-
 export async function warmRuntimeForUpdatedAssetVersion(
   options: WarmRuntimeForUpdatedAssetVersionOptions = {},
 ): Promise<boolean> {
@@ -90,16 +80,15 @@ export async function warmRuntimeForUpdatedAssetVersion(
   });
 
   const loadJpegliBootstrap = options.loadJpegliBootstrap ?? loadDefaultJpegliBootstrap;
-  const loadUltraHdrBootstrap = options.loadUltraHdrBootstrap ?? loadDefaultUltraHdrBootstrap;
+  const loadUltraHdrBootstrap = options.loadUltraHdrBootstrap;
 
   try {
     const warmJpegli = await loadJpegliBootstrap();
     await warmJpegli();
 
-    const warmUltraHdr = await loadUltraHdrBootstrap();
-    const ultraHdrWarmupResult = await warmUltraHdr();
-    if (ultraHdrWarmupResult === false) {
-      throw new Error('UltraHDR runtime warmup failed.');
+    if (loadUltraHdrBootstrap) {
+      const warmUltraHdr = await loadUltraHdrBootstrap();
+      if (await warmUltraHdr() === false) throw new Error('UltraHDR runtime warmup failed.');
     }
 
     writeLastWarmedAssetVersion(runtime, assetVersion);

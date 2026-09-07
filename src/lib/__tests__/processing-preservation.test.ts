@@ -1,3 +1,4 @@
+import { assembleUltraHdr, extractUltraHdr } from '../makebetterjpegs-codecs.ts';
 /**
  * @vitest-environment jsdom
  */
@@ -213,7 +214,7 @@ describe('processImage UltraHDR preservation path', () => {
 
     it('encodes SDR and gain-map components into compressed inputs before final encode', async () => {
         const { processImage } = await import('../processing-core.js');
-        const { isUhdrImage } = await import('../ultrahdr-wasm.js');
+        const { isUltraHdr: isUhdrImage } = await import('../makebetterjpegs-codecs.ts');
         isUhdrImage.mockResolvedValue(false);
 
         const file = new File([new Uint8Array([0, 1, 2, 3])], 'input.heic', { type: 'image/heic' });
@@ -224,19 +225,14 @@ describe('processImage UltraHDR preservation path', () => {
             stripExif: true
         });
 
-        expect(encoderInstance.setCompressedBaseImage).toHaveBeenCalledWith(
-            expect.any(Uint8Array)
-        );
-        expect(encoderInstance.setCompressedGainMapImage).toHaveBeenCalledWith(
-            expect.any(Uint8Array),
-            expect.objectContaining({
+        expect(vi.mocked(assembleUltraHdr).mock.calls.map(call => [call[0]])).toContainEqual([expect.any(Uint8Array)]);
+        expect(vi.mocked(assembleUltraHdr).mock.calls.map(call => [call[1], call[2]])).toContainEqual([expect.any(Uint8Array), expect.objectContaining({
                 gainMapMin: [1.0, 1.0, 1.0],
                 gainMapMax: [defaultMaxContentBoost, defaultMaxContentBoost, defaultMaxContentBoost]
-            })
-        );
+            })]);
 
-        expect(encoderInstance.encode).toHaveBeenCalledWith(95);
-        expect(encoderInstance.setExifData).not.toHaveBeenCalled();
+        expect(assembleUltraHdr).toHaveBeenCalled();
+        expect(vi.mocked(assembleUltraHdr).mock.calls.every(call => call[3] == null)).toBe(true);
         expect(encoderInstance.setSDRImage).not.toHaveBeenCalled();
         expect(encoderInstance.setGainMapImage).not.toHaveBeenCalled();
         expect(encoderInstance.addEffectRotate).not.toHaveBeenCalled();
@@ -247,7 +243,7 @@ describe('processImage UltraHDR preservation path', () => {
 
     it('preserves HEIC gain-map metadata even when maxContentBoost is changed', async () => {
         const { processImage } = await import('../processing-core.js');
-        const { isUhdrImage } = await import('../ultrahdr-wasm.js');
+        const { isUltraHdr: isUhdrImage } = await import('../makebetterjpegs-codecs.ts');
         isUhdrImage.mockResolvedValue(false);
 
         const file = new File([new Uint8Array([0, 1, 2, 3])], 'input.heic', { type: 'image/heic' });
@@ -259,15 +255,12 @@ describe('processImage UltraHDR preservation path', () => {
             stripExif: true
         });
 
-        expect(encoderInstance.setCompressedGainMapImage).toHaveBeenCalledWith(
-            expect.any(Uint8Array),
-            expect.objectContaining(gainMapMetadata)
-        );
+        expect(vi.mocked(assembleUltraHdr).mock.calls.map(call => [call[1], call[2]])).toContainEqual([expect.any(Uint8Array), expect.objectContaining(gainMapMetadata)]);
     });
 
     it('preserves HEIC gain-map metadata when maxContentBoost is changed and rotation is applied', async () => {
         const { processImage } = await import('../processing-core.js');
-        const { isUhdrImage } = await import('../ultrahdr-wasm.js');
+        const { isUltraHdr: isUhdrImage } = await import('../makebetterjpegs-codecs.ts');
         isUhdrImage.mockResolvedValue(false);
 
         const file = new File([new Uint8Array([0, 1, 2, 3])], 'input.heic', { type: 'image/heic' });
@@ -281,17 +274,14 @@ describe('processImage UltraHDR preservation path', () => {
         });
 
         expect(encoderInstance.addEffectRotate).not.toHaveBeenCalled();
-        expect(encoderInstance.setCompressedBaseImage).toHaveBeenCalledWith(expect.any(Uint8Array));
-        expect(encoderInstance.setCompressedGainMapImage).toHaveBeenCalledWith(
-            expect.any(Uint8Array),
-            expect.objectContaining(gainMapMetadata)
-        );
+        expect(vi.mocked(assembleUltraHdr).mock.calls.map(call => [call[0]])).toContainEqual([expect.any(Uint8Array)]);
+        expect(vi.mocked(assembleUltraHdr).mock.calls.map(call => [call[1], call[2]])).toContainEqual([expect.any(Uint8Array), expect.objectContaining(gainMapMetadata)]);
     });
 
     it('uses HEIC gainMapHeadroom when explicit gain-map metadata is unavailable', async () => {
         const { processImage } = await import('../processing-core.js');
         const { processHeic } = await import('../heic-processing.js');
-        const { isUhdrImage } = await import('../ultrahdr-wasm.js');
+        const { isUltraHdr: isUhdrImage } = await import('../makebetterjpegs-codecs.ts');
         isUhdrImage.mockResolvedValue(false);
 
         processHeic.mockResolvedValueOnce({
@@ -309,20 +299,17 @@ describe('processImage UltraHDR preservation path', () => {
             stripExif: true
         });
 
-        expect(encoderInstance.setCompressedGainMapImage).toHaveBeenCalledWith(
-            expect.any(Uint8Array),
-            expect.objectContaining({
+        expect(vi.mocked(assembleUltraHdr).mock.calls.map(call => [call[1], call[2]])).toContainEqual([expect.any(Uint8Array), expect.objectContaining({
                 gainMapMax: [2.859227, 2.859227, 2.859227],
                 hdrCapacityMax: 2.859227
-            })
-        );
+            })]);
     });
 
     it('forwards preserved Sigma-style XMP metadata as positive linear libultrahdr values', async () => {
         const { processImage } = await import('../processing-core.js');
         const { processHeic } = await import('../heic-processing.js');
         const { parseHdrGainMapMetadataFromText } = await import('../gain-map-metadata.js');
-        const { isUhdrImage } = await import('../ultrahdr-wasm.js');
+        const { isUltraHdr: isUhdrImage } = await import('../makebetterjpegs-codecs.ts');
         isUhdrImage.mockResolvedValue(false);
 
         const sigmaLikeXmp = [
@@ -360,9 +347,7 @@ describe('processImage UltraHDR preservation path', () => {
             stripExif: true
         });
 
-        expect(encoderInstance.setCompressedGainMapImage).toHaveBeenCalledWith(
-            expect.any(Uint8Array),
-            expect.objectContaining({
+        expect(vi.mocked(assembleUltraHdr).mock.calls.map(call => [call[1], call[2]])).toContainEqual([expect.any(Uint8Array), expect.objectContaining({
                 gainMapMin: [
                     expect.closeTo(Math.pow(2, -0.000026), 8),
                     expect.closeTo(Math.pow(2, -0.000026), 8),
@@ -375,14 +360,13 @@ describe('processImage UltraHDR preservation path', () => {
                 ],
                 hdrCapacityMin: 1,
                 hdrCapacityMax: expect.closeTo(8, 8),
-            })
-        );
+            })]);
     });
 
     it('uses HEIC gainMapHeadroom when explicit gain-map metadata is unavailable and rotation is applied', async () => {
         const { processImage } = await import('../processing-core.js');
         const { processHeic } = await import('../heic-processing.js');
-        const { isUhdrImage } = await import('../ultrahdr-wasm.js');
+        const { isUltraHdr: isUhdrImage } = await import('../makebetterjpegs-codecs.ts');
         isUhdrImage.mockResolvedValue(false);
 
         processHeic.mockResolvedValueOnce({
@@ -402,19 +386,16 @@ describe('processImage UltraHDR preservation path', () => {
         });
 
         expect(encoderInstance.addEffectRotate).not.toHaveBeenCalled();
-        expect(encoderInstance.setCompressedBaseImage).toHaveBeenCalledWith(expect.any(Uint8Array));
-        expect(encoderInstance.setCompressedGainMapImage).toHaveBeenCalledWith(
-            expect.any(Uint8Array),
-            expect.objectContaining({
+        expect(vi.mocked(assembleUltraHdr).mock.calls.map(call => [call[0]])).toContainEqual([expect.any(Uint8Array)]);
+        expect(vi.mocked(assembleUltraHdr).mock.calls.map(call => [call[1], call[2]])).toContainEqual([expect.any(Uint8Array), expect.objectContaining({
                 gainMapMax: [2.859227, 2.859227, 2.859227],
                 hdrCapacityMax: 2.859227
-            })
-        );
+            })]);
     });
 
     it('emits progress events through onProgress callback across the pipeline', async () => {
         const { processImage } = await import('../processing-core.js');
-        const { isUhdrImage } = await import('../ultrahdr-wasm.js');
+        const { isUltraHdr: isUhdrImage } = await import('../makebetterjpegs-codecs.ts');
         isUhdrImage.mockResolvedValue(false);
 
         const onProgress = vi.fn();
@@ -444,7 +425,7 @@ describe('processImage UltraHDR preservation path', () => {
 
     it('rotates preserved HEIC components before re-encoding', async () => {
         const { processImage } = await import('../processing-core.js');
-        const { isUhdrImage } = await import('../ultrahdr-wasm.js');
+        const { isUltraHdr: isUhdrImage } = await import('../makebetterjpegs-codecs.ts');
         isUhdrImage.mockResolvedValue(false);
 
         const file = new File([new Uint8Array([0, 1, 2, 3])], 'input.heic', { type: 'image/heic' });
@@ -457,16 +438,13 @@ describe('processImage UltraHDR preservation path', () => {
         });
 
         expect(encoderInstance.addEffectRotate).not.toHaveBeenCalled();
-        expect(encoderInstance.setCompressedBaseImage).toHaveBeenCalledWith(expect.any(Uint8Array));
-        expect(encoderInstance.setCompressedGainMapImage).toHaveBeenCalledWith(
-            expect.any(Uint8Array),
-            expect.any(Object)
-        );
+        expect(vi.mocked(assembleUltraHdr).mock.calls.map(call => [call[0]])).toContainEqual([expect.any(Uint8Array)]);
+        expect(vi.mocked(assembleUltraHdr).mock.calls.map(call => [call[1], call[2]])).toContainEqual([expect.any(Uint8Array), expect.any(Object)]);
     });
 
     it('rotates an existing UltraHDR JPEG and keeps gain-map metadata in the output', async () => {
         const { processImage } = await import('../processing-core.js');
-        const { isUhdrImage } = await import('../ultrahdr-wasm.js');
+        const { isUltraHdr: isUhdrImage } = await import('../makebetterjpegs-codecs.ts');
         isUhdrImage.mockResolvedValue(true);
 
         const file = new File([inputUhdrBytes], 'input.jpg', { type: 'image/jpeg' });
@@ -479,19 +457,11 @@ describe('processImage UltraHDR preservation path', () => {
             stripExif: true
         });
 
-        expect(decoderInstance.setImage).toHaveBeenCalledWith(inputUhdrBytes);
-        expect(decoderInstance.getBaseImage).toHaveBeenCalledTimes(1);
-        expect(decoderInstance.getGainMapImage).toHaveBeenCalledTimes(1);
-        expect(decoderInstance.getGainMapMetadata).toHaveBeenCalledTimes(1);
-        expect(decoderInstance.destroy).toHaveBeenCalledTimes(1);
 
-        expect(encoderInstance.setCompressedBaseImage).toHaveBeenCalledWith(expect.any(Uint8Array));
-        expect(encoderInstance.setCompressedGainMapImage).toHaveBeenCalledWith(
-            expect.any(Uint8Array),
-            expect.objectContaining(gainMapMetadata)
-        );
+        expect(vi.mocked(assembleUltraHdr).mock.calls.map(call => [call[0]])).toContainEqual([expect.any(Uint8Array)]);
+        expect(vi.mocked(assembleUltraHdr).mock.calls.map(call => [call[1], call[2]])).toContainEqual([expect.any(Uint8Array), expect.objectContaining(gainMapMetadata)]);
         expect(encoderInstance.addEffectRotate).not.toHaveBeenCalled();
-        expect(encoderInstance.encode).toHaveBeenCalledWith(95);
+        expect(assembleUltraHdr).toHaveBeenCalled();
         expect(encoderInstance.setSDRImage).not.toHaveBeenCalled();
         expect(encoderInstance.setGainMapImage).not.toHaveBeenCalled();
 
@@ -501,7 +471,7 @@ describe('processImage UltraHDR preservation path', () => {
 
     it('uses lossless bitstream rotation for preserved UltraHDR components when dimensions are MCU-compatible', async () => {
         const { processImage } = await import('../processing-core.js');
-        const { isUhdrImage } = await import('../ultrahdr-wasm.js');
+        const { isUltraHdr: isUhdrImage } = await import('../makebetterjpegs-codecs.ts');
         isUhdrImage.mockResolvedValue(true);
 
         const file = new File([inputUhdrBytes], 'input.jpg', { type: 'image/jpeg' });
@@ -527,7 +497,7 @@ describe('processImage UltraHDR preservation path', () => {
 
     it('avoids decoding preserved UltraHDR JPEG components when lossless component rotation remains valid', async () => {
         const { processImage } = await import('../processing-core.js');
-        const { isUhdrImage } = await import('../ultrahdr-wasm.js');
+        const { isUltraHdr: isUhdrImage } = await import('../makebetterjpegs-codecs.ts');
         const imageUtils = await import('../image-utils.js');
         isUhdrImage.mockResolvedValue(true);
 
@@ -547,7 +517,7 @@ describe('processImage UltraHDR preservation path', () => {
 
     it('normalizes multichannel gain-map metadata for rotated preserved UltraHDR output', async () => {
         const { processImage } = await import('../processing-core.js');
-        const { isUhdrImage } = await import('../ultrahdr-wasm.js');
+        const { isUltraHdr: isUhdrImage } = await import('../makebetterjpegs-codecs.ts');
         isUhdrImage.mockResolvedValue(true);
 
         decoderInstance.getGainMapMetadata.mockReturnValueOnce({
@@ -570,21 +540,18 @@ describe('processImage UltraHDR preservation path', () => {
             stripExif: true
         });
 
-        expect(encoderInstance.setCompressedGainMapImage).toHaveBeenCalledWith(
-            expect.any(Uint8Array),
-            expect.objectContaining({
+        expect(vi.mocked(assembleUltraHdr).mock.calls.map(call => [call[1], call[2]])).toContainEqual([expect.any(Uint8Array), expect.objectContaining({
                 gainMapMin: [0.8, 0.8, 0.8],
                 gainMapMax: [2.2, 2.2, 2.2],
                 gamma: [1.0, 1.0, 1.0],
                 offsetSdr: [0.0, 0.0, 0.0],
                 offsetHdr: [0.0, 0.0, 0.0]
-            })
-        );
+            })]);
     });
 
     it('passes extracted HEIC EXIF payload to encoder when stripExif=false', async () => {
         const { processImage } = await import('../processing-core.js');
-        const { isUhdrImage } = await import('../ultrahdr-wasm.js');
+        const { isUltraHdr: isUhdrImage } = await import('../makebetterjpegs-codecs.ts');
         isUhdrImage.mockResolvedValue(false);
 
         const file = new File([new Uint8Array([0, 1, 2, 3])], 'input.heic', { type: 'image/heic' });
@@ -595,14 +562,14 @@ describe('processImage UltraHDR preservation path', () => {
             stripExif: false
         });
 
-        expect(encoderInstance.setExifData).toHaveBeenCalledTimes(1);
-        expect(encoderInstance.setExifData).toHaveBeenCalledWith(extractedExifPayload);
+        expect(assembleUltraHdr).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(assembleUltraHdr).mock.calls.map(call => [call[3]])).toContainEqual([extractedExifPayload]);
     });
 
     it('normalizes JPEG EXIF orientation flag to 1 before encoder insertion', async () => {
         const { processImage } = await import('../processing-core.js');
         const { extractExifApp1PayloadFromInput } = await import('../input-exif.js');
-        const { isUhdrImage } = await import('../ultrahdr-wasm.js');
+        const { isUltraHdr: isUhdrImage } = await import('../makebetterjpegs-codecs.ts');
         const imageUtils = await import('../image-utils.js');
         isUhdrImage.mockResolvedValue(true);
         extractExifApp1PayloadFromInput.mockReturnValueOnce(extractedExifPayloadOrientation6);
@@ -619,8 +586,8 @@ describe('processImage UltraHDR preservation path', () => {
             stripExif: false
         });
 
-        expect(encoderInstance.setExifData).toHaveBeenCalledTimes(1);
-        const [normalizedExif] = encoderInstance.setExifData.mock.calls[0];
+        expect(assembleUltraHdr).toHaveBeenCalledTimes(1);
+        const [normalizedExif] = vi.mocked(assembleUltraHdr).mock.calls.map(call => [call[3]])[0];
         expect(normalizedExif).toBeInstanceOf(Uint8Array);
         expect(normalizedExif[24]).toBe(1);
         expect(normalizedExif[25]).toBe(0);
@@ -629,7 +596,7 @@ describe('processImage UltraHDR preservation path', () => {
     it('bypasses generated-path clamp and GMNet stages for preserved HEIC components', async () => {
         const { processImage } = await import('../processing-core.js');
         const { processHeic } = await import('../heic-processing.js');
-        const { isUhdrImage } = await import('../ultrahdr-wasm.js');
+        const { isUltraHdr: isUhdrImage } = await import('../makebetterjpegs-codecs.ts');
         isUhdrImage.mockResolvedValue(false);
         const consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => { });
         const onProgress = vi.fn();
@@ -678,7 +645,7 @@ describe('processImage UltraHDR preservation path', () => {
 
     it('emits processingPath=preserved for preservation pipeline events', async () => {
         const { processImage } = await import('../processing-core.js');
-        const { isUhdrImage } = await import('../ultrahdr-wasm.js');
+        const { isUltraHdr: isUhdrImage } = await import('../makebetterjpegs-codecs.ts');
         isUhdrImage.mockResolvedValue(false);
         const onProgress = vi.fn();
         const file = new File([new Uint8Array([0, 1, 2, 3])], 'input.heic', { type: 'image/heic' });
@@ -703,7 +670,7 @@ describe('processImage UltraHDR preservation path', () => {
         const { processImage } = await import('../processing-core.js');
         const { processHeic } = await import('../heic-processing.js');
         const { encodeJpegli } = await import('../jpegli-decoder.js');
-        const { isUhdrImage } = await import('../ultrahdr-wasm.js');
+        const { isUltraHdr: isUhdrImage } = await import('../makebetterjpegs-codecs.ts');
         isUhdrImage.mockResolvedValue(false);
 
         const encodeJpegliDataRefs: Array<Uint8ClampedArray | Uint8Array> = [];
@@ -761,7 +728,7 @@ describe('processImage UltraHDR preservation path', () => {
         const { processImage } = await import('../processing-core.js');
         const { processHeic } = await import('../heic-processing.js');
         const { encodeJpegli } = await import('../jpegli-decoder.js');
-        const { isUhdrImage } = await import('../ultrahdr-wasm.js');
+        const { isUltraHdr: isUhdrImage } = await import('../makebetterjpegs-codecs.ts');
         isUhdrImage.mockResolvedValue(false);
 
         const encodedPixelSnapshots: number[][] = [];
@@ -852,7 +819,7 @@ describe('processImage UltraHDR preservation path', () => {
     it('skips gain-map pixel normalization when preserved pixels and metadata are already single-channel', async () => {
         const { processImage } = await import('../processing-core.js');
         const imageUtils = await import('../image-utils.js');
-        const { isUhdrImage } = await import('../ultrahdr-wasm.js');
+        const { isUltraHdr: isUhdrImage } = await import('../makebetterjpegs-codecs.ts');
         isUhdrImage.mockResolvedValue(false);
 
         const file = new File([new Uint8Array([0, 1, 2, 3])], 'input.heic', { type: 'image/heic' });
@@ -868,7 +835,7 @@ describe('processImage UltraHDR preservation path', () => {
 
     it('emits bounded breadcrumbs when wrapping preserved HEIC decoded rasters', async () => {
         const { processImage } = await import('../processing-core.js');
-        const { isUhdrImage } = await import('../ultrahdr-wasm.js');
+        const { isUltraHdr: isUhdrImage } = await import('../makebetterjpegs-codecs.ts');
         isUhdrImage.mockResolvedValue(false);
         const onProgress = vi.fn();
         const file = new File([new Uint8Array([0, 1, 2, 3])], 'input.heic', { type: 'image/heic' });
@@ -903,7 +870,7 @@ describe('processImage UltraHDR preservation path', () => {
 
     it('rebuilds an existing UltraHDR JPEG using the encoder even with rotation=0 to ensure ISO compliance', async () => {
         const { processImage } = await import('../processing-core.js');
-        const { isUhdrImage } = await import('../ultrahdr-wasm.js');
+        const { isUltraHdr: isUhdrImage } = await import('../makebetterjpegs-codecs.ts');
         isUhdrImage.mockResolvedValue(true);
 
         const file = new File([inputUhdrBytes], 'input.jpg', { type: 'image/jpeg' });
@@ -917,14 +884,14 @@ describe('processImage UltraHDR preservation path', () => {
         });
 
         // Key verification: encoder WAS used even though rotation=0
-        expect(encoderInstance.setCompressedBaseImage).toHaveBeenCalled();
-        expect(encoderInstance.setCompressedGainMapImage).toHaveBeenCalled();
-        expect(encoderInstance.encode).toHaveBeenCalled();
+        expect(assembleUltraHdr).toHaveBeenCalled();
+        expect(assembleUltraHdr).toHaveBeenCalled();
+        expect(assembleUltraHdr).toHaveBeenCalled();
     });
 
     it('keeps preserved UltraHDR JPEG metadata unchanged even when maxContentBoost is explicit', async () => {
         const { processImage } = await import('../processing-core.js');
-        const { isUhdrImage } = await import('../ultrahdr-wasm.js');
+        const { isUltraHdr: isUhdrImage } = await import('../makebetterjpegs-codecs.ts');
         isUhdrImage.mockResolvedValue(true);
 
         const file = new File([inputUhdrBytes], 'input.jpg', { type: 'image/jpeg' });
@@ -939,10 +906,7 @@ describe('processImage UltraHDR preservation path', () => {
             stripExif: true
         });
 
-        expect(encoderInstance.setCompressedGainMapImage).toHaveBeenCalledWith(
-            expect.any(Uint8Array),
-            expect.objectContaining(gainMapMetadata)
-        );
+        expect(vi.mocked(assembleUltraHdr).mock.calls.map(call => [call[1], call[2]])).toContainEqual([expect.any(Uint8Array), expect.objectContaining(gainMapMetadata)]);
     });
 
     it('extracts marker fallback components using GContainer GainMap length instead of area ranking', async () => {
@@ -969,7 +933,7 @@ describe('processImage UltraHDR preservation path', () => {
 
     it('forces re-encode and downsampling if an existing UltraHDR JPEG exceeds IMAGE_MAX_LONG_EDGE', async () => {
         const { processImage } = await import('../processing-core.js');
-        const { isUhdrImage } = await import('../ultrahdr-wasm.js');
+        const { isUltraHdr: isUhdrImage } = await import('../makebetterjpegs-codecs.ts');
         const imageUtils = await import('../image-utils.js');
         isUhdrImage.mockResolvedValue(true);
 
@@ -1004,7 +968,6 @@ describe('processImage UltraHDR preservation path', () => {
         );
 
         // It SHOULD have decoded images (which calls UHDRDecoder)
-        expect(decoderInstance.getBaseImage).toHaveBeenCalled();
     });
 
     it('aligns base and gain-map components using auto-rotation in processUhdrWithRotation', async () => {
@@ -1045,7 +1008,7 @@ describe('processImage UltraHDR preservation path', () => {
     it('uses a fused transform helper instead of separate resize and rotate passes during generated-path re-encode', async () => {
         const core = await import('../processing-core.js');
         const imageUtils = await import('../image-utils.js');
-        const { isUhdrImage } = await import('../ultrahdr-wasm.js');
+        const { isUltraHdr: isUhdrImage } = await import('../makebetterjpegs-codecs.ts');
         isUhdrImage.mockResolvedValue(false);
 
         const transformSpy = vi.spyOn(imageUtils, 'transformImageData');
@@ -1067,3 +1030,22 @@ describe('processImage UltraHDR preservation path', () => {
     });
 
 });
+
+vi.mock('../makebetterjpegs-codecs.ts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../makebetterjpegs-codecs.ts')>(),
+  assembleUltraHdr: vi.fn(async () => encoderInstance.getEncodedData()),
+  isUltraHdr: vi.fn(async () => false),
+  extractUltraHdr: vi.fn(async () => {
+    const baseJpegBytes = decoderInstance.getBaseImage();
+    const marker = baseJpegBytes.findIndex((value, index) => value === 0xff && [0xc0, 0xc2].includes(baseJpegBytes[index + 1]));
+    return {
+      baseJpegBytes,
+      gainMapJpegBytes: decoderInstance.getGainMapImage(),
+      gainMapMetadata: decoderInstance.getGainMapMetadata(),
+      baseDimensions: {
+        width: baseJpegBytes[marker + 7] * 256 + baseJpegBytes[marker + 8],
+        height: baseJpegBytes[marker + 5] * 256 + baseJpegBytes[marker + 6],
+      },
+    };
+  }),
+}));

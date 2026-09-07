@@ -1,3 +1,4 @@
+import { assembleUltraHdr } from '../makebetterjpegs-codecs.ts';
 /**
  * @vitest-environment jsdom
  */
@@ -357,3 +358,8 @@ describe('processImage gain map decision (fixture driven)', () => {
     });
   }
 });
+
+vi.mock('../makebetterjpegs-codecs.ts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../makebetterjpegs-codecs.ts')>(),
+  assembleUltraHdr: vi.fn(async () => encoderSpies.getEncodedData()),
+}));
