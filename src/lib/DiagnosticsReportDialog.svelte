@@ -20,7 +20,7 @@
   >
     <h3 id="diagnostics-report-title">Possible memory issue</h3>
     <p class="help-text diagnostics-copy">
-      Share this diagnostics timeline to help identify where processing stopped.
+      Share or copy the processing timeline.
     </p>
     <p class="help-text diagnostics-copy">
       {report.incident.memoryIssueKind} • {report.incident.confidence}
@@ -66,19 +66,21 @@
   .diagnostics-modal-card {
     position: fixed;
     left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
-    width: min(94vw, 560px);
-    max-height: min(90vh, 720px);
+    bottom: 0;
+    transform: translateX(-50%);
+    width: min(100%, 600px);
+    max-height: min(90dvh, 800px);
     overflow: auto;
-    padding: 1rem;
-    border-radius: 20px;
+    padding: 28px 24px calc(24px + env(safe-area-inset-bottom, 0px));
+    border-radius: 28px 28px 0 0;
     border: 1px solid var(--border-subtle);
     background: color-mix(in srgb, var(--surface-active) 98%, transparent);
     box-shadow: var(--shadow-lg);
     z-index: 35;
     display: grid;
-    gap: 0.75rem;
+    gap: 1rem;
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
   }
 
   .diagnostics-copy {

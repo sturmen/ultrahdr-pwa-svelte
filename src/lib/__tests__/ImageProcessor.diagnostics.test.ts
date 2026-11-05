@@ -127,7 +127,7 @@ describe('ImageProcessor diagnostics', () => {
 
     const dialog = await screen.findByTestId('diagnostics-report-dialog');
     expect(dialog).toBeInTheDocument();
-    expect(screen.getByText(/diagnostics timeline/i)).toBeInTheDocument();
+    expect(screen.getByText(/share or copy the processing timeline/i)).toBeInTheDocument();
 
     await fireEvent.click(screen.getByTestId('diagnostics-share'));
 

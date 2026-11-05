@@ -302,10 +302,10 @@
   .drop-zone {
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-xl);
-    padding: 0.9rem;
-    text-align: left;
-    transition: all 0.25s ease;
-    background: color-mix(in srgb, var(--surface-color) 74%, transparent);
+    padding: 2.5rem 1.5rem;
+    text-align: center;
+    transition: background-color 160ms ease, border-color 160ms ease;
+    background: var(--surface-color);
     backdrop-filter: blur(14px) saturate(115%);
     cursor: pointer;
     min-height: 44px;
@@ -320,30 +320,28 @@
   .drop-label {
     cursor: pointer;
     display: grid;
-    gap: 0.55rem;
+    gap: 1rem;
+    justify-items: center;
   }
 
   .primary-invite {
-    display: inline-flex;
+    display: flex;
+    flex-direction: column;
     align-items: center;
     gap: 0.6rem;
     min-height: 44px;
     width: fit-content;
     padding: 0.52rem 0.88rem;
-    border-radius: 999px;
-    background: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--primary-strong) 94%, white 6%),
-      var(--primary-color)
-    );
-    color: var(--text-on-primary);
+    border-radius: 16px;
+    background: transparent;
+    color: var(--text-link);
     font-weight: 700;
     letter-spacing: 0.01em;
   }
 
   .primary-invite svg {
-    width: 20px;
-    height: 20px;
+    width: 36px;
+    height: 36px;
   }
 
   .primary-invite span {
@@ -362,7 +360,7 @@
 
   @media (min-width: 768px) {
     .drop-zone {
-      padding: 1.1rem;
+      padding: 4rem 2rem;
     }
 
   }

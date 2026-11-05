@@ -56,7 +56,7 @@
   .footer-link {
     border: none;
     background: none;
-    padding: 0;
+    padding: 0 4px;
     margin: 0;
     font: inherit;
     color: var(--text-link);
@@ -80,9 +80,10 @@
     padding: 0.75rem 0.9rem;
     border: 1px solid var(--border-subtle);
     border-radius: 1rem;
-    background: color-mix(in srgb, var(--surface-active) 96%, transparent);
+    background: var(--bar-color);
     box-shadow: var(--shadow-lg);
-    backdrop-filter: blur(16px) saturate(115%);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
   }
 
   .pwa-update-snackbar-copy {

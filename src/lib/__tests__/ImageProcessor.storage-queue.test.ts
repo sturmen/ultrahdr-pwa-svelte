@@ -540,7 +540,7 @@ describe('ImageProcessor storage-backed queue', () => {
       expect(runtimeProcessMock).toHaveBeenCalledTimes(1);
     });
 
-    await fireEvent.input(screen.getByLabelText(/max content boost/i), {
+    await fireEvent.input(screen.getByLabelText(/^hdr strength$/i), {
       target: { value: '4.0' },
     });
 

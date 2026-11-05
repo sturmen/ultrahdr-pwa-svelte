@@ -632,7 +632,7 @@
 <style>
   .app-shell {
     display: grid;
-    gap: 1.15rem;
+    gap: 2rem;
   }
 
   .app-header {
@@ -646,7 +646,9 @@
 
   h1 {
     margin: 0;
-    font-size: clamp(1.2rem, 2vw, 1.55rem);
+    font-size: clamp(1.75rem, 5vw, 2.5rem);
+    font-weight: 700;
+    overflow-wrap: anywhere;
   }
 
   .topbar-link {
@@ -738,10 +740,13 @@
     color: var(--text-muted);
     font-size: 0.8rem;
     border-top: 1px solid var(--divider-subtle);
-    padding-top: 0.8rem;
+    padding-top: 1rem;
   }
 
   .footer a {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
     color: var(--text-link);
     text-decoration: none;
   }

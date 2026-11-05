@@ -174,6 +174,13 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     expect(screen.queryByText(/high-efficiency jpeg encoding/i)).not.toBeInTheDocument();
   });
 
+  it('names settings switches for assistive technology', async () => {
+    renderProcessor({ files: [] });
+    await fireEvent.click(screen.getByTestId('floating-gear'));
+    expect(screen.getByRole('checkbox', { name: 'Discard existing gain map(s)' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Strip EXIF data' })).toBeInTheDocument();
+  });
+
   it('raises the floating settings button when the update snackbar is visible', async () => {
     renderProcessor({
       files: makeFiles(1),
@@ -1423,7 +1430,7 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     await waitForSingleResultCompletion();
 
     await fireEvent.click(screen.getByTestId('tab-convert'));
-    await fireEvent.input(screen.getByLabelText(/max content boost/i), {
+    await fireEvent.input(screen.getByLabelText(/^hdr strength$/i), {
       target: { value: '4.0' },
     });
 
@@ -1489,7 +1496,7 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     await waitForSingleResultCompletion();
 
     await fireEvent.click(screen.getByTestId('tab-convert'));
-    const slider = screen.getByLabelText(/max content boost/i);
+    const slider = screen.getByLabelText(/^hdr strength$/i);
     expect(slider).toHaveAttribute('min', '0');
     expect(slider).toHaveAttribute('max', '5');
     expect(slider).toHaveValue('3');
@@ -1497,7 +1504,7 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     const firstOptions = vi.mocked(runtimeProcessMock).mock.calls[0][1];
     expect(firstOptions.maxContentBoost).toBeCloseTo(2 ** 3.0, 6);
 
-    await fireEvent.input(screen.getByLabelText(/max content boost/i), {
+    await fireEvent.input(screen.getByLabelText(/^hdr strength$/i), {
       target: { value: '5.0' },
     });
 
@@ -1522,17 +1529,17 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     await waitForSingleResultCompletion();
 
     await fireEvent.click(screen.getByTestId('tab-convert'));
-    await fireEvent.input(screen.getByLabelText(/max content boost/i), {
+    await fireEvent.input(screen.getByLabelText(/^hdr strength$/i), {
       target: { value: '5.0' },
     });
-    expect(screen.getByLabelText(/max content boost/i)).toHaveValue('5.0');
+    expect(screen.getByLabelText(/^hdr strength$/i)).toHaveValue('5.0');
 
     await fireEvent.click(screen.getByTestId('tab-results'));
     await fireEvent.click(screen.getByRole('button', { name: /^clear$/i }));
 
     await waitFor(() => {
       expect(screen.getByTestId('tab-convert')).toHaveAttribute('aria-selected', 'true');
-      expect(screen.getByLabelText(/max content boost/i)).toHaveValue('3');
+      expect(screen.getByLabelText(/^hdr strength$/i)).toHaveValue('3');
     });
   });
 

@@ -3451,7 +3451,7 @@
           aria-label="Convert controls"
         >
           <div class="control-group" data-testid="quick-controls">
-            <label for="boost">HDR Strength (Max Content Boost Stops)</label>
+            <label for="boost">HDR Strength</label>
             <div class="range-wrapper">
               <input
                 type="range"
@@ -3775,6 +3775,7 @@
               <label class="switch">
                 <input
                   type="checkbox"
+                  aria-label="Discard existing gain map(s)"
                   bind:checked={discardGainMap}
                   on:change={handleSettingChange}
                 />
@@ -3787,6 +3788,7 @@
               <label class="switch">
                 <input
                   type="checkbox"
+                  aria-label="Strip EXIF data"
                   bind:checked={stripExif}
                   on:change={handleSettingChange}
                 />
@@ -3800,7 +3802,8 @@
                 <label class="switch">
                   <input
                     type="checkbox"
-                    bind:checked={keepScreenAwake}
+                    aria-label="Keep screen awake while processing"
+                  bind:checked={keepScreenAwake}
                     on:change={handleSettingChange}
                   />
                   <span class="slider"></span>
@@ -4208,7 +4211,7 @@
         data-testid="photo-viewer-close"
         data-visible={effectiveViewerDesktopChromeVisible ? "true" : "false"}
         aria-label="Close photo viewer"
-        style="position: absolute; top: 0.5rem; right: 0.5rem; top: calc(env(safe-area-inset-top, 0px) + 0.5rem); right: calc(env(safe-area-inset-right, 0px) + 0.5rem);"
+        style="position: absolute; top: calc(8px + env(safe-area-inset-top, 0px)); right: 0.5rem; top: calc(env(safe-area-inset-top, 0px) + 0.5rem); right: calc(env(safe-area-inset-right, 0px) + 0.5rem);"
         on:focus={handleViewerChromeFocusIn}
         on:click={closeViewer}
       >
@@ -4249,6 +4252,7 @@
   {#if openSheet === "settings" && !isDesktopLayout}
     <div class="sheet-card" data-testid="settings-sheet">
       <div class="sheet-header">
+        <span class="sheet-title">Settings</span>
         <button class="text-btn" on:click={closeSheet}>Done</button>
       </div>
 
@@ -4257,7 +4261,8 @@
           <label class="switch">
             <input
               type="checkbox"
-              bind:checked={discardGainMap}
+              aria-label="Discard existing gain map(s)"
+                  bind:checked={discardGainMap}
               on:change={handleSettingChange}
             />
             <span class="slider"></span>
@@ -4269,7 +4274,8 @@
           <label class="switch">
             <input
               type="checkbox"
-              bind:checked={stripExif}
+              aria-label="Strip EXIF data"
+                  bind:checked={stripExif}
               on:change={handleSettingChange}
             />
             <span class="slider"></span>
@@ -4282,7 +4288,8 @@
             <label class="switch">
               <input
                 type="checkbox"
-                bind:checked={keepScreenAwake}
+                aria-label="Keep screen awake while processing"
+                  bind:checked={keepScreenAwake}
                 on:change={handleSettingChange}
               />
               <span class="slider"></span>
@@ -4462,10 +4469,10 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.3rem;
     padding: 0.28rem;
-    border: 1px solid var(--border-subtle);
-    background: color-mix(in srgb, var(--surface-active) 90%, transparent);
+    border: 1px solid transparent;
+    background: var(--surface-muted);
     backdrop-filter: blur(14px);
-    border-radius: 999px;
+    border-radius: 12px;
     box-shadow: var(--shadow-sm);
   }
 
@@ -4474,7 +4481,7 @@
     background: transparent;
     color: var(--text-muted);
     min-height: 44px;
-    border-radius: 999px;
+    border-radius: 12px;
     font-size: 0.86rem;
     font-weight: 600;
     display: inline-flex;
@@ -4484,8 +4491,8 @@
   }
 
   .tab-btn[aria-selected="true"] {
-    background: color-mix(in srgb, var(--surface-active) 84%, transparent);
-    border-color: color-mix(in srgb, var(--primary-color) 26%, transparent);
+    background: var(--surface-selected);
+    border-color: var(--divider-subtle);
     color: var(--text-color);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
   }
@@ -4493,7 +4500,7 @@
   .tab-badge {
     min-width: 1.5rem;
     height: 1.5rem;
-    border-radius: 999px;
+    border-radius: 12px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -4518,7 +4525,7 @@
 
   .panel {
     display: grid;
-    gap: 0.9rem;
+    gap: 1.25rem;
   }
 
   .error h3 {
@@ -4529,7 +4536,8 @@
   .control-group {
     text-align: left;
     display: grid;
-    gap: 0.38rem;
+    gap: 0.5rem;
+    padding-block: 0.5rem;
   }
 
   .control-group.horizontal {
@@ -4548,7 +4556,11 @@
     display: flex;
     align-items: center;
     gap: 0.8rem;
-    margin-bottom: 0.15rem;
+    margin-bottom: 0;
+    min-height: 56px;
+    border-bottom: 1px solid var(--divider-subtle);
+    flex-direction: row-reverse;
+    justify-content: space-between;
   }
 
   .switch-label {
@@ -4558,25 +4570,28 @@
   .switch {
     position: relative;
     display: inline-block;
-    width: 50px;
-    height: 28px;
+    width: 51px;
+    height: 44px;
     flex-shrink: 0;
   }
 
   .switch input {
     opacity: 0;
-    width: 0;
-    height: 0;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
   }
 
   .slider {
     position: absolute;
     cursor: pointer;
-    top: 0;
+    top: 6px;
     left: 0;
     right: 0;
-    bottom: 0;
-    background-color: var(--text-muted);
+    bottom: 7px;
+    background-color: var(--border-subtle);
     transition: 0.2s;
     border-radius: 34px;
   }
@@ -4584,17 +4599,18 @@
   .slider:before {
     position: absolute;
     content: "";
-    height: 24px;
-    width: 24px;
+    height: 27px;
+    width: 27px;
     left: 2px;
     bottom: 2px;
+    box-shadow: 0 2px 4px #0002;
     background-color: #ffffff;
     transition: 0.2s;
     border-radius: 50%;
   }
 
   input:checked + .slider {
-    background-color: var(--primary-color);
+    background-color: #34c759;
   }
 
   input:focus + .slider {
@@ -4603,7 +4619,7 @@
   }
 
   input:checked + .slider:before {
-    transform: translateX(22px);
+    transform: translateX(20px);
   }
 
   label,
@@ -4611,7 +4627,7 @@
     display: block;
     margin-bottom: 0.2rem;
     font-weight: 560;
-    font-size: 0.83rem;
+    font-size: 0.94rem;
     letter-spacing: 0.01em;
     color: var(--text-secondary);
   }
@@ -4630,12 +4646,25 @@
 
   input[type="range"] {
     flex: 1;
-    height: 5px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--text-muted) 24%, transparent);
+    min-width: 0;
+    height: 44px;
+    border-radius: 12px;
+    background: transparent;
     outline: none;
     -webkit-appearance: none;
     appearance: none;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 4px;
+    background: var(--primary-color);
+  }
+
+  input[type="range"]::-moz-range-track {
+    height: 4px;
+    border-radius: 4px;
+    background: var(--primary-color);
   }
 
   select {
@@ -4653,9 +4682,11 @@
   input[type="range"]::-webkit-slider-thumb {
     -webkit-appearance: none;
     appearance: none;
-    width: 20px;
-    height: 20px;
-    background: var(--primary-color);
+    width: 28px;
+    height: 28px;
+    margin-top: -12px;
+    box-shadow: 0 2px 6px #0003;
+    background: #ffffff;
     border-radius: 50%;
     cursor: pointer;
   }
@@ -4692,7 +4723,7 @@
     background-color: color-mix(in srgb, var(--surface-color) 52%, transparent);
     border: 1px solid var(--border-subtle);
     color: var(--text-color);
-    border-radius: 999px;
+    border-radius: 12px;
     cursor: pointer;
   }
 
@@ -4817,7 +4848,7 @@
   .progress-track {
     width: 100%;
     height: 8px;
-    border-radius: 999px;
+    border-radius: 12px;
     background: color-mix(in srgb, var(--text-muted) 35%, transparent);
     overflow: hidden;
   }
@@ -4826,27 +4857,11 @@
     display: block;
     height: 100%;
     border-radius: inherit;
-    background: linear-gradient(
-      90deg,
-      var(--primary-color),
-      color-mix(in srgb, var(--primary-color) 70%, #ffffff)
-    );
-    transition: width 0.2s ease;
-  }
-
-  .pipeline-meta-row {
-    display: flex;
-    justify-content: space-between;
-    gap: 0.7rem;
-    flex-wrap: wrap;
+    background: var(--primary-color);
   }
 
   button.primary {
-    background: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--primary-strong) 94%, white 6%),
-      var(--primary-color)
-    );
+    background: var(--primary-color);
     color: var(--text-on-primary);
     border: 1px solid transparent;
     min-height: 44px;
@@ -4857,7 +4872,7 @@
   }
 
   button.primary.small {
-    min-height: 40px;
+    min-height: 44px;
     padding: 0.45rem 0.85rem;
     font-size: 0.86rem;
     font-weight: 600;
@@ -4873,7 +4888,7 @@
   }
 
   button.secondary {
-    background-color: color-mix(in srgb, var(--surface-color) 52%, transparent);
+    background-color: var(--surface-muted);
     border: 1px solid var(--border-subtle);
     color: var(--text-color);
     min-height: 44px;
@@ -4973,11 +4988,7 @@
       border-color 0.15s ease,
       background-color 0.15s ease,
       box-shadow 0.15s ease;
-    background: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--surface-raised) 90%, transparent),
-      color-mix(in srgb, var(--surface-raised) 74%, transparent)
-    );
+    background: var(--surface-color);
     box-shadow: none;
   }
 
@@ -5171,7 +5182,7 @@
     border: 1px solid var(--border-subtle);
     background: color-mix(in srgb, var(--surface-active) 92%, transparent);
     backdrop-filter: blur(16px);
-    border-radius: 999px;
+    border-radius: 12px;
     box-shadow: var(--shadow-sm);
   }
 
@@ -5231,7 +5242,7 @@
     border: 1px solid color-mix(in srgb, #fff 22%, transparent);
     background: color-mix(in srgb, #000 45%, transparent);
     color: #fff;
-    border-radius: 999px;
+    border-radius: 12px;
     padding: 0.65rem 0.9rem;
     font: inherit;
     cursor: pointer;
@@ -5252,7 +5263,7 @@
     transform: translateY(-50%);
     width: 3rem;
     height: 3rem;
-    border-radius: 999px;
+    border-radius: 12px;
     border: 1px solid color-mix(in srgb, #fff 22%, transparent);
     background: color-mix(in srgb, #000 45%, transparent);
     color: #fff;
@@ -5285,7 +5296,7 @@
     left: 50%;
     transform: translateX(-50%);
     padding: 0.35rem 0.7rem;
-    border-radius: 999px;
+    border-radius: 12px;
     border: 1px solid color-mix(in srgb, #fff 18%, transparent);
     background: color-mix(in srgb, #000 48%, transparent);
     color: #fff;
@@ -5305,7 +5316,7 @@
     gap: 0.5rem;
     max-width: min(80vw, 56rem);
     padding: 0.5rem 0.75rem;
-    border-radius: 999px;
+    border-radius: 12px;
     background: color-mix(in srgb, #000 52%, transparent);
     overflow-x: auto;
     z-index: 2;
@@ -5350,7 +5361,7 @@
     right: max(0.5rem, env(safe-area-inset-right, 0px));
     width: 44px;
     height: 44px;
-    border-radius: 999px;
+    border-radius: 12px;
     border: 1px solid color-mix(in srgb, #fff 30%, transparent);
     background: color-mix(in srgb, #000 35%, transparent);
     color: #fff;
@@ -5400,26 +5411,33 @@
     position: fixed;
     left: 50%;
     transform: translateX(-50%);
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 0.6rem);
-    width: min(92vw, 520px);
-    max-height: min(72vh, 680px);
+    bottom: 0;
+    width: min(100%, 600px);
+    max-height: min(88dvh, 800px);
     overflow: auto;
-    padding: 0.9rem;
-    border-radius: 20px;
+    padding: 24px 20px calc(24px + env(safe-area-inset-bottom, 0px));
+    border-radius: 28px 28px 0 0;
     border: 1px solid var(--border-subtle);
     background: color-mix(in srgb, var(--surface-active) 96%, transparent);
     z-index: 30;
     display: grid;
     gap: 0.75rem;
     box-shadow: var(--shadow-lg);
-    backdrop-filter: blur(18px) saturate(115%);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
   }
 
   .sheet-header {
     display: flex;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: space-between;
     gap: 0.6rem;
+  }
+
+  .sheet-title {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
   }
 
   .sheet-header h3 {
@@ -5450,7 +5468,7 @@
     height: 44px;
     min-width: 44px;
     min-height: 44px;
-    border-radius: 999px;
+    border-radius: 12px;
     border: 1px solid var(--border-subtle);
     background: var(--surface-muted);
     color: var(--text-color);

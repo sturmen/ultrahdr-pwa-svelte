@@ -53,8 +53,10 @@
     height: 52px;
     border-radius: 999px;
     border: 1px solid var(--border-subtle);
-    background: color-mix(in srgb, var(--surface-active) 94%, transparent);
-    color: var(--text-color);
+    background: var(--surface-raised);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    color: var(--text-link);
     box-shadow: var(--shadow-sm);
     display: grid;
     place-items: center;

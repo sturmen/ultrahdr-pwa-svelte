@@ -1,21 +1,32 @@
-<script>
+<script lang="ts">
+  type InitStep = { id: string; label?: string; status?: string; note?: string };
+  type InitFailure = {
+    errorCode?: string;
+    stepId?: string;
+    stepLabel?: string;
+    message?: string;
+    userMessage?: string;
+    diagnostics?: Record<string, unknown>;
+    runtimeInitProgressTrace?: unknown[];
+    runtimeInitFailureHistory?: unknown[];
+  };
   import { createEventDispatcher } from "svelte";
 
-  export let state = "running";
-  export let steps = [];
-  export let failure = null;
+  export let state: string = "running";
+  export let steps: InitStep[] = [];
+  export let failure: InitFailure | null = null;
 
-  const dispatch = createEventDispatcher();
+  const dispatch = createEventDispatcher<{ retry: void }>();
   let copyStatus = "";
 
-  function formatStatus(status) {
+  function formatStatus(status: string | undefined): string {
     if (status === "passed") return "Passed";
     if (status === "running") return "Running";
     if (status === "failed") return "Failed";
     return "Pending";
   }
 
-  function statusSymbol(status) {
+  function statusSymbol(status: string | undefined): string {
     if (status === "passed") return "✓";
     if (status === "failed") return "!";
     if (status === "running") return "…";
@@ -35,7 +46,7 @@
     const runtimeInitFailureHistoryCount = Number.isFinite(
       Number(failure?.diagnostics?.runtimeInitFailureHistoryCount)
     )
-      ? failure.diagnostics.runtimeInitFailureHistoryCount
+      ? failure.diagnostics?.runtimeInitFailureHistoryCount
       : null;
     return {
       errorCode: failure.errorCode || null,
@@ -97,14 +108,11 @@
   data-testid="runtime-init-gate"
   aria-live="polite"
 >
-  <h2>Initializing Runtime</h2>
-  <p class="description">
-    Startup checks must pass before conversion can begin.
-  </p>
+  <h2>Preparing</h2>
 
   {#if state !== "failed"}
     <p class="status-running" data-testid="runtime-init-loading">
-      Running startup checks...
+      Loading…
     </p>
   {/if}
 
@@ -204,7 +212,8 @@
 
 <style>
   .runtime-init-gate {
-    max-width: 900px;
+    width: 100%;
+    max-width: 720px;
     margin: 0 auto;
     display: grid;
     gap: 0.8rem;
@@ -216,7 +225,6 @@
     margin: 0;
   }
 
-  .description,
   .status-running,
   .note,
   .hint,
@@ -229,26 +237,26 @@
     padding: 0;
     list-style: none;
     display: grid;
-    gap: 0.6rem;
+    gap: 0;
   }
 
   .step {
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    padding: 0.65rem 0.75rem;
-    background: var(--surface-muted);
+    border: 0;
+    border-bottom: 1px solid var(--divider-subtle);
+    padding: 1rem 0;
+    background: transparent;
   }
 
   .step.running {
-    border-color: var(--queue-processing);
+    color: var(--queue-processing);
   }
 
   .step.passed {
-    border-color: var(--queue-completed);
+    color: var(--queue-completed);
   }
 
   .step.failed {
-    border-color: var(--queue-failed);
+    color: var(--queue-failed);
   }
 
   .step-row {
