@@ -39,7 +39,7 @@ import {
   createInitialProcessingRuntimeState,
   reduceProcessingRuntimeState,
 } from './processing-runtime-reducer.ts';
-import { recordRuntimeDiagnostics } from './diagnostics-events.ts';
+import { recordRuntimeDiagnostics, recordRuntimeInitDiagnostics } from './diagnostics-events.ts';
 import {
   isIOSLikeRuntime,
   isSafariLikeRuntime,
@@ -334,8 +334,21 @@ function cloneRuntimeInitProgressEvent(eventDetail) {
   };
 }
 
+function recordOrtWasmRuntimeReservation(error) {
+  recordRuntimeInitDiagnostics(globalThis, {
+    type: error ? 'ort-wasm-runtime-reservation-failed' : 'ort-wasm-runtime-reserved',
+    attempt: null,
+    online: globalThis.navigator?.onLine ?? null,
+    trigger: 'runtime-init',
+    message: error,
+  });
+}
+
 function publishRuntimeInitProgress(context, eventDetail) {
   const detail = cloneRuntimeInitProgressEvent(eventDetail);
+  if (detail?.stepId === 'onnx-load' && detail.status === 'passed' && typeof detail.ortWasmRuntime === 'string') {
+    recordOrtWasmRuntimeReservation(detail.ortWasmRuntime === 'reserved' ? null : detail.ortWasmRuntimeError ?? 'unknown');
+  }
   context.lastRuntimeInitProgressEvent = detail;
   if (!Array.isArray(context.runtimeInitProgressTrace)) {
     context.runtimeInitProgressTrace = [];
@@ -455,17 +468,23 @@ async function ensureMainThreadRuntimeInitialized(context, initOptions = {}) {
     return context.mainThreadRuntimePromise;
   }
 
-  context.mainThreadRuntimePromise = Promise.resolve({
-    requestedExecutionProviders,
-    resolvedExecutionProvider,
-    forcedExecutionProviders: forcedExecutionProviders.length > 0 ? forcedExecutionProviders : null,
-    preferCompatibilityStartup: runtimeInitOptions.preferCompatibilityStartup === true,
-    runtimeDegraded: true,
-  }).catch((error) => {
-    context.mainThreadRuntimePromise = null;
-    context.mainThreadRuntimeError = error;
-    throw error;
-  });
+  // Main-thread processing skips initializeRuntime, so reserve ORT's WASM runtime
+  // here, before codecs claim JavaScriptCore's few large-memory reservations.
+  context.mainThreadRuntimePromise = import('./gmnet-session.ts')
+    .then(({ GMNetInferenceSession }) => new GMNetInferenceSession().reserveWasmRuntime())
+    .then(() => recordOrtWasmRuntimeReservation(null), (error) => recordOrtWasmRuntimeReservation(String(error)))
+    .then(() => ({
+      requestedExecutionProviders,
+      resolvedExecutionProvider,
+      forcedExecutionProviders: forcedExecutionProviders.length > 0 ? forcedExecutionProviders : null,
+      preferCompatibilityStartup: runtimeInitOptions.preferCompatibilityStartup === true,
+      runtimeDegraded: true,
+    }))
+    .catch((error) => {
+      context.mainThreadRuntimePromise = null;
+      context.mainThreadRuntimeError = error;
+      throw error;
+    });
 
   return context.mainThreadRuntimePromise;
 }
@@ -552,10 +571,8 @@ function initializeWorkerClient(context, initOptions = null) {
       if (job.inferenceTimeoutId !== null) {
         clearTimeout(job.inferenceTimeoutId);
       }
-      const nowMs = Date.now();
-      const inferenceStartedAtMs = job.inferenceStartedAtMs || nowMs;
-      const elapsedMs = Math.max(0, nowMs - inferenceStartedAtMs);
-      const remainingMs = Math.max(1, job.inferenceTimeoutMs - elapsedMs);
+      // Re-armed by each real worker progress event (synthetic heartbeats bypass
+      // this), so only inference that stops reporting progress is cancelled.
       job.inferenceTimeoutId = setTimeout(() => {
         const pendingJob = jobs.get(jobId);
         if (!pendingJob) {
@@ -566,7 +583,7 @@ function initializeWorkerClient(context, initOptions = null) {
         worker.postMessage({ type: 'cancel', jobId });
         pendingJob.reject(timeoutError);
         disposeJob(jobId);
-      }, remainingMs);
+      }, Math.max(1, job.inferenceTimeoutMs));
     }
 
     function startInferenceMonitoring(jobId, detail = null) {

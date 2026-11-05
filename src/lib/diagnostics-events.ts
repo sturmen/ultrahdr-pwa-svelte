@@ -123,6 +123,8 @@ export const DIAGNOSTICS_EVENT_NAMES = {
     assetVersionRuntimeWarmupStarted: 'asset-version-runtime-warmup-started',
     assetVersionRuntimeWarmupCompleted: 'asset-version-runtime-warmup-completed',
     assetVersionRuntimeWarmupFailed: 'asset-version-runtime-warmup-failed',
+    ortWasmRuntimeReserved: 'ort-wasm-runtime-reserved',
+    ortWasmRuntimeReservationFailed: 'ort-wasm-runtime-reservation-failed',
   },
   runtimeAsset: {
     jpegliLoaderStarted: 'jpegli-loader-started',
@@ -423,7 +425,11 @@ export type RuntimeInitDiagnosticsEvent =
     } & AssetVersionRuntimeWarmupEvent)
   | ({
       type: 'asset-version-runtime-warmup-failed';
-    } & AssetVersionRuntimeWarmupEvent);
+    } & AssetVersionRuntimeWarmupEvent)
+  | ({
+      type: 'ort-wasm-runtime-reserved' | 'ort-wasm-runtime-reservation-failed';
+      message: string | null;
+    } & RuntimeInitBaseEvent);
 
 type RuntimeAssetBaseEvent = {
   trigger: string | null;
@@ -439,9 +445,10 @@ export type RuntimeAssetDiagnosticsEvent =
   | ({
       type: 'makebetterjpegs-runtime';
       phase: 'load-started' | 'asset-fetched' | 'load-ready' | 'load-failed'
-        | 'operation-started' | 'operation-completed' | 'operation-failed' | 'instance-released';
+        | 'operation-started' | 'operation-completed' | 'operation-failed' | 'operation-warning' | 'instance-released';
       operation?: string;
       memoryBytes?: number;
+      diagnosticCode?: string;
       message?: string;
     } & RuntimeAssetBaseEvent)
   | ({
@@ -1465,6 +1472,20 @@ function buildRuntimeInitDiagnosticsInput(event: RuntimeInitDiagnosticsEvent): D
           message: truncateString(event.message),
         }),
       };
+    case 'ort-wasm-runtime-reserved':
+      return {
+        category: 'runtime',
+        name: DIAGNOSTICS_EVENT_NAMES.runtimeInit.ortWasmRuntimeReserved,
+        severity: 'info',
+        context: mergeNormalizedContext(baseContext, { message: event.message }),
+      };
+    case 'ort-wasm-runtime-reservation-failed':
+      return {
+        category: 'runtime',
+        name: DIAGNOSTICS_EVENT_NAMES.runtimeInit.ortWasmRuntimeReservationFailed,
+        severity: 'warning',
+        context: mergeNormalizedContext(baseContext, { message: truncateString(event.message) }),
+      };
   }
 }
 
@@ -1483,10 +1504,11 @@ function buildRuntimeAssetDiagnosticsInput(event: RuntimeAssetDiagnosticsEvent):
       return {
         category: event.phase.endsWith('failed') ? 'error' : 'runtime',
         name: `makebetterjpegs-${event.phase}`,
-        severity: event.phase.endsWith('failed') ? 'error' : 'info',
+        severity: event.phase.endsWith('failed') ? 'error' : event.phase === 'operation-warning' ? 'warning' : 'info',
         context: mergeNormalizedContext(baseContext, {
           operation: truncateString(event.operation),
           memoryBytes: event.memoryBytes,
+          diagnosticCode: truncateString(event.diagnosticCode),
           message: truncateString(event.message),
         }),
       };

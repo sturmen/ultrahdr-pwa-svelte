@@ -1,166 +1,52 @@
-/**
- * @vitest-environment jsdom
- */
-import { describe, expect, it, vi, beforeEach } from 'vitest';
-import fs from 'node:fs';
-import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installMakeBetterJpegsAssets } from '../../test/makebetterjpegs-assets.ts';
 
-const {
-  JimpMock,
-  jimpReadMock,
-  resizeMock,
-  rotateMock,
-  bitmapState,
-  constructedInputs,
-} = vi.hoisted(() => {
-  const bitmapState = {
-    width: 2,
-    height: 1,
-    data: Buffer.from([
-      255, 0, 0, 255,
-      0, 255, 0, 255,
-    ]),
-  };
-
-  const resizeMock = vi.fn(async ({ w, h }: { w: number; h: number }) => {
-    bitmapState.width = w;
-    bitmapState.height = h;
-    bitmapState.data = Buffer.alloc(w * h * 4, 127);
-  });
-
-  const rotateMock = vi.fn(async (degrees: number) => {
-    if (degrees === 90 || degrees === 270) {
-      const nextWidth = bitmapState.height;
-      const nextHeight = bitmapState.width;
-      bitmapState.width = nextWidth;
-      bitmapState.height = nextHeight;
-      bitmapState.data = Buffer.alloc(nextWidth * nextHeight * 4, 64);
-      return;
-    }
-    bitmapState.data = Buffer.from(bitmapState.data);
-  });
-
-  const jimpReadMock = vi.fn(async () => ({
-    bitmap: bitmapState,
-    resize: resizeMock,
-    rotate: rotateMock,
-  }));
-
-  const constructedInputs: Uint8Array[] = [];
-
-  function JimpMock(options?: { data?: Uint8Array; width?: number; height?: number }) {
-    if (options?.data) {
-      constructedInputs.push(options.data);
-      bitmapState.width = options.width ?? bitmapState.width;
-      bitmapState.height = options.height ?? bitmapState.height;
-      bitmapState.data = options.data;
-    }
-    return {
-      bitmap: bitmapState,
-      resize: resizeMock,
-      rotate: rotateMock,
-    };
-  }
-
-  return {
-    JimpMock,
-    jimpReadMock,
-    resizeMock,
-    rotateMock,
-    bitmapState,
-    constructedInputs,
-  };
-});
-
-vi.mock('jimp', () => ({
-  Jimp: Object.assign(JimpMock, {
-    read: jimpReadMock,
-  }),
-  ResizeStrategy: {
-    BILINEAR: 'bilinear',
-  },
-}));
-
-describe('raster-image', () => {
+const pixels = [255, 0, 0, 255, 0, 255, 0, 255];
+describe('engine raster transforms', () => {
   beforeEach(() => {
     vi.resetModules();
-    vi.clearAllMocks();
-    bitmapState.width = 2;
-    bitmapState.height = 1;
-    bitmapState.data = Buffer.from([
-      255, 0, 0, 255,
-      0, 255, 0, 255,
-    ]);
-    constructedInputs.length = 0;
+    localStorage.clear();
+    vi.stubGlobal('__ultrahdrDiagnosticsRecorder', undefined);
+    installMakeBetterJpegsAssets();
   });
+  afterEach(() => vi.unstubAllGlobals());
 
-  it('resizes rgba raster buffers without browser drawing primitives', async () => {
+  async function expectOperation(operation: string): Promise<void> {
+    const { getRecordedDiagnosticsEvents } = await import('../diagnostics-events.ts');
+    expect(getRecordedDiagnosticsEvents()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'makebetterjpegs-operation-completed', context: expect.objectContaining({ operation }) }),
+      expect.objectContaining({ name: 'makebetterjpegs-instance-released', context: expect.objectContaining({ operation }) }),
+    ]));
+  }
+
+  it('resizes constant RGBA pixels and preserves color space and caller storage', async () => {
     const { resizeRasterImage } = await import('../raster-image.ts');
-
-    const result = await resizeRasterImage({
-      width: 2,
-      height: 1,
-      data: new Uint8ClampedArray([
-        255, 0, 0, 255,
-        0, 255, 0, 255,
-      ]),
-    }, 4, 3);
-
-    expect(result.width).toBe(4);
-    expect(result.height).toBe(3);
-    expect(result.data).toBeInstanceOf(Uint8ClampedArray);
-    expect(result.data).toHaveLength(4 * 3 * 4);
-    expect(resizeMock).toHaveBeenCalledTimes(1);
+    const data = new Uint8ClampedArray([17, 34, 51, 91, 17, 34, 51, 91]);
+    const result = await resizeRasterImage({ width: 2, height: 1, data, colorSpace: 'display-p3' }, 4, 3);
+    expect([result.width, result.height, result.colorSpace]).toEqual([4, 3, 'display-p3']);
+    expect([...result.data]).toEqual(Array.from({ length: 12 }, () => [17, 34, 51, 91]).flat());
+    expect([...data]).toEqual([17, 34, 51, 91, 17, 34, 51, 91]);
+    await expectOperation('resize-raster');
   });
 
-  it('rotates orthogonal rgba raster buffers without browser drawing primitives or jimp rotate', async () => {
+  it.each([
+    [90, 1, 2, pixels], [180, 2, 1, pixels.slice(4).concat(pixels.slice(0, 4))],
+    [270, 1, 2, pixels.slice(4).concat(pixels.slice(0, 4))],
+  ])('rotates clockwise %i degrees with exact pixels', async (angle, width, height, expected) => {
     const { rotateRasterImage } = await import('../raster-image.ts');
-
-    const result = await rotateRasterImage({
-      width: 2,
-      height: 1,
-      data: new Uint8ClampedArray([
-        255, 0, 0, 255,
-        0, 255, 0, 255,
-      ]),
-    }, 90);
-
-    expect(result.width).toBe(1);
-    expect(result.height).toBe(2);
-    expect(result.data).toBeInstanceOf(Uint8ClampedArray);
-    expect(result.data).toHaveLength(1 * 2 * 4);
-    expect(Array.from(result.data)).toEqual([
-      255, 0, 0, 255,
-      0, 255, 0, 255,
-    ]);
-    expect(rotateMock).not.toHaveBeenCalled();
+    const data = new Uint8ClampedArray(pixels);
+    const result = await rotateRasterImage({ width: 2, height: 1, data }, Number(angle));
+    expect([result.width, result.height]).toEqual([width, height]);
+    expect([...result.data]).toEqual(expected);
+    expect([...data]).toEqual(pixels);
+    await expectOperation('rotate-raster');
   });
 
-  it('isolates caller-owned pixels before passing raster data into jimp transforms', async () => {
-    const { resizeRasterImage } = await import('../raster-image.ts');
-    const sourcePixels = new Uint8ClampedArray([
-      255, 0, 0, 255,
-      0, 255, 0, 255,
-    ]);
-
-    await resizeRasterImage({
-      width: 2,
-      height: 1,
-      data: sourcePixels,
-    }, 4, 3);
-
-    expect(constructedInputs).toHaveLength(1);
-    expect(constructedInputs[0]).not.toBe(sourcePixels);
-    expect(Array.from(sourcePixels)).toEqual([
-      255, 0, 0, 255,
-      0, 255, 0, 255,
-    ]);
-  });
-
-  it('does not import the node buffer module in the browser raster pipeline', () => {
-    const sourcePath = path.resolve(process.cwd(), 'src/lib/raster-image.ts');
-    const source = fs.readFileSync(sourcePath, 'utf8');
-
-    expect(source).not.toMatch(/from 'buffer'|from "buffer"/);
+  it('returns unchanged ImageData for identity transforms without loading a codec', async () => {
+    const { resizeRasterImage, rotateRasterImage } = await import('../raster-image.ts');
+    const source = new ImageData(new Uint8ClampedArray(pixels), 2, 1);
+    expect(await resizeRasterImage(source, 2, 1)).toBe(source);
+    expect(await rotateRasterImage(source, 360)).toBe(source);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

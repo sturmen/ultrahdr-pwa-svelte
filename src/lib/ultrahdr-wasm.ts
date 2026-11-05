@@ -80,11 +80,13 @@ export interface HdrIntentImageDescriptor {
 
 export interface WasmStatus {
   loaded: boolean;
-  module: WasmModule | null;
   error: unknown;
 }
 
-let _wasmModule: WasmModule | null = null;
+// Only the factory and binary are cached. Each encoder owns its instance so the
+// grown heap (over 1 GB for a 12 MP HDR intent) is collectible after destroy();
+// a shared instance kept it for the worker's lifetime and starved later codecs.
+let _wasmAssets: Promise<{ factory: WasmFactory; wasmBinary: ArrayBuffer; wasmBinaryPath: string }> | null = null;
 let _wasmLoaded = false;
 let _wasmLoadError: unknown = null;
 
@@ -232,38 +234,26 @@ async function loadWasmFactory(): Promise<WasmFactory> {
   }
 }
 
-async function loadWasmModule(): Promise<void> {
-  if (_wasmLoaded && _wasmModule) {
-    return;
-  }
+async function createWasmModule(): Promise<WasmModule> {
   if (_wasmLoadError) {
     throw _wasmLoadError;
   }
 
   try {
-    const UHDREncoderModule = await loadWasmFactory();
-    const wasmBinaryPath = resolveRuntimeAssetUrl(ULTRAHDR_WASM_BINARY_ASSET);
-    console.log('[WASM] WASM binary path:', wasmBinaryPath);
-    console.log('[WASM] Pre-fetching WASM binary...');
-    const { asset: wasmBinary } = await fetchRuntimeAssetBuffer(ULTRAHDR_WASM_BINARY_ASSET);
-    console.log('[WASM] WASM binary fetched:', wasmBinary.byteLength, 'bytes');
-
-    _wasmModule = await UHDREncoderModule({
+    _wasmAssets ??= (async () => {
+      const factory = await loadWasmFactory();
+      const wasmBinaryPath = resolveRuntimeAssetUrl(ULTRAHDR_WASM_BINARY_ASSET);
+      const { asset: wasmBinary } = await fetchRuntimeAssetBuffer(ULTRAHDR_WASM_BINARY_ASSET);
+      console.log('[WASM] WASM binary fetched:', wasmBinary.byteLength, 'bytes');
+      return { factory, wasmBinary, wasmBinaryPath };
+    })();
+    const { factory, wasmBinary, wasmBinaryPath } = await _wasmAssets;
+    const module = await factory({
       wasmBinary,
-      locateFile: (path: string): string => {
-        if (path.endsWith('.wasm')) {
-          return wasmBinaryPath;
-        }
-        return path;
-      },
+      locateFile: (path: string): string => (path.endsWith('.wasm') ? wasmBinaryPath : path),
     });
-
     _wasmLoaded = true;
-    console.log('[WASM] libultrahdr module initialized');
-    console.log('[WASM] Module keys:', Object.keys(_wasmModule));
-    console.log('[WASM] Module.HEAPU8 type:', typeof _wasmModule.HEAPU8);
-    console.log('[WASM] Module.buffer type:', typeof _wasmModule.buffer);
-    console.log('[WASM] Module.wasmMemory type:', typeof _wasmModule.wasmMemory);
+    return module;
   } catch (error) {
     _wasmLoadError = error;
     console.error('[WASM] Failed to load module:', error);
@@ -272,17 +262,11 @@ async function loadWasmModule(): Promise<void> {
 }
 
 export function isWasmLoaded(): boolean {
-  return _wasmLoaded && _wasmModule !== null;
-}
-
-function getWasmModule(): WasmModule {
-  if (_wasmModule === null) {
-    throw new Error('WASM module has not been loaded');
-  }
-  return _wasmModule;
+  return _wasmLoaded;
 }
 
 export class UHDREncoder {
+  private _module: WasmModule | null = null;
   private _encoder: number | null = null;
   private _allocatedMemory: number[] = [];
   private _reusableBuffers: Record<ReusableBufferName, ReusableBuffer | null> = {
@@ -291,8 +275,8 @@ export class UHDREncoder {
   private _initialized = false;
 
   async init(): Promise<void> {
-    await loadWasmModule();
-    const module = getWasmModule();
+    this._module = await createWasmModule();
+    const module = this._module;
 
     this._encoder = module._wasm_create_encoder();
     if (!this._encoder) {
@@ -312,7 +296,7 @@ export class UHDREncoder {
       return;
     }
 
-    const module = getWasmModule();
+    const module = this.requireModule();
     const size = exifPayload.length;
     const ptr = module._malloc(size);
     if (!ptr) {
@@ -377,7 +361,7 @@ export class UHDREncoder {
       throw new Error(`Unsupported HDR intent color descriptor: cg=${cg} ct=${ct} range=${range}`);
     }
 
-    const module = getWasmModule();
+    const module = this.requireModule();
     const allocation = this._allocateImageData(
       data,
       width,
@@ -402,13 +386,13 @@ export class UHDREncoder {
 
   encode(quality = 90): void {
     const encoder = this.requireEncoder();
-    const result = getWasmModule()._wasm_encode(encoder, quality);
+    const result = this.requireModule()._wasm_encode(encoder, quality);
     this._checkResult(result, 'Encoding failed');
   }
 
   getEncodedData(): Uint8Array | null {
     const encoder = this.requireEncoder();
-    const module = getWasmModule();
+    const module = this.requireModule();
     const sizePtr = module._malloc(4);
 
     try {
@@ -437,7 +421,7 @@ export class UHDREncoder {
       return;
     }
 
-    getWasmModule()._wasm_free_encoded_data(this._encoder, null);
+    this.requireModule()._wasm_free_encoded_data(this._encoder, null);
   }
 
   getErrorMessage(): string {
@@ -445,7 +429,7 @@ export class UHDREncoder {
       return 'Encoder not initialized';
     }
 
-    const module = getWasmModule();
+    const module = this.requireModule();
     const msgPtr = module._wasm_get_error_message(this._encoder);
     if (!msgPtr) {
       return 'Unknown error';
@@ -459,21 +443,29 @@ export class UHDREncoder {
       return;
     }
 
-    getWasmModule()._wasm_reset_encoder(this._encoder);
+    this.requireModule()._wasm_reset_encoder(this._encoder);
   }
 
   destroy(): void {
     this._freeReusableBuffers();
     if (this._encoder !== null) {
-      getWasmModule()._wasm_release_encoder(this._encoder);
+      this.requireModule()._wasm_release_encoder(this._encoder);
       this._encoder = null;
     }
+    this._module = null;
     this._allocatedMemory = [];
     this._initialized = false;
   }
 
   dispose(): void {
     this.destroy();
+  }
+
+  private requireModule(): WasmModule {
+    if (this._module === null) {
+      throw new Error('Encoder not initialized. Call init() first.');
+    }
+    return this._module;
   }
 
   private requireEncoder(): number {
@@ -491,7 +483,7 @@ export class UHDREncoder {
     label: string,
     reusableKey: ReusableBufferName | null = null,
   ): ImageAllocation {
-    const module = getWasmModule();
+    const module = this.requireModule();
     const hasImageDataConstructor = typeof ImageData !== 'undefined';
 
     let bytesPerPixel = width > 0 && stride > 0 ? Math.max(1, Math.floor(stride / width)) : 4;
@@ -552,13 +544,13 @@ export class UHDREncoder {
 
   private _freeMemory(ptr: number): void {
     if (ptr) {
-      getWasmModule()._free(ptr);
+      this.requireModule()._free(ptr);
     }
     this._allocatedMemory = this._allocatedMemory.filter((allocatedPtr) => allocatedPtr !== ptr);
   }
 
   private _ensureReusableBuffer(name: ReusableBufferName, size: number, label: string): ReusableBuffer {
-    const module = getWasmModule();
+    const module = this.requireModule();
     const existing = this._reusableBuffers[name];
     if (existing && existing.capacity >= size) {
       return existing;
@@ -579,7 +571,7 @@ export class UHDREncoder {
   }
 
   private _freeReusableBuffers(): void {
-    const module = getWasmModule();
+    const module = this.requireModule();
     const keys: ReusableBufferName[] = [
       'hdrIntentImage',
     ];
@@ -616,8 +608,8 @@ export class UHDREncoder {
 
 export async function isAvailable(): Promise<boolean> {
   try {
-    await loadWasmModule();
-    return isWasmLoaded();
+    await createWasmModule();
+    return true;
   } catch {
     return false;
   }
@@ -626,13 +618,12 @@ export async function isAvailable(): Promise<boolean> {
 export function getStatus(): WasmStatus {
   return {
     loaded: _wasmLoaded,
-    module: _wasmModule,
     error: _wasmLoadError,
   };
 }
 
 export function cleanup(): void {
+  _wasmAssets = null;
   _wasmLoaded = false;
-  _wasmModule = null;
   _wasmLoadError = null;
 }

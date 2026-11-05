@@ -125,7 +125,8 @@ export default defineConfig({
         name: 'MakeBetterJPEGs',
         short_name: 'MakeBetterJPEGs',
         description: 'Convert images to UltraHDR JPEG, offline',
-        theme_color: '#ffffff',
+        theme_color: '#f2f2f7',
+        background_color: '#f2f2f7',
         shortcuts: [
           {
             name: 'Pick Images',

@@ -304,6 +304,19 @@ describe('UHDREncoder Class', () => {
     expect(mockModule._wasm_create_encoder).toHaveBeenCalled();
   });
 
+  it('gives each encoder its own WASM instance so a grown heap is released with the encoder', async () => {
+    const { UHDREncoder } = await import('../ultrahdr-wasm.js');
+    const first = new UHDREncoder();
+    await first.init();
+    first.destroy();
+    const second = new UHDREncoder();
+    await second.init();
+
+    expect(global.window.UHDREncoderModule).toHaveBeenCalledTimes(2);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(second.isInitialized()).toBe(true);
+  });
+
   it('should throw error if encoder initialization fails', async () => {
     const failingModule = {
       ...mockModule,

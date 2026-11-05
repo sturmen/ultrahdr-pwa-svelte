@@ -283,6 +283,33 @@ describe('processing worker wrapper', () => {
     );
   });
 
+  it.each([
+    ['reserved', null, 'ort-wasm-runtime-reserved', 'info'],
+    ['unavailable', 'RangeError: Out of memory', 'ort-wasm-runtime-reservation-failed', 'warning'],
+  ])('records a breadcrumb when the worker ORT WASM runtime is %s', async (outcome, error, name, severity) => {
+    globalThis.Worker = MockWorker;
+    MockWorker.onInit = (worker) => {
+      queueMicrotask(() => {
+        worker.emit('message', {
+          data: {
+            type: 'init-progress',
+            event: { stepId: 'onnx-load', status: 'passed', ortWasmRuntime: outcome, ortWasmRuntimeError: error },
+          },
+        });
+        worker.emit('message', { data: { type: 'ready', runtime: { resolvedExecutionProvider: 'webgl' } } });
+      });
+    };
+
+    const { initialize } = await createRuntimeFixture();
+    await initialize();
+
+    expect(getSharedDiagnosticsRecorder(window).getEvents()).toContainEqual(expect.objectContaining({
+      name,
+      severity,
+      context: expect.objectContaining({ message: error }),
+    }));
+  });
+
   it('initializeRuntime exposes worker-wasm runtime mode when startup resolves to WASM', async () => {
     globalThis.Worker = MockWorker;
     MockWorker.onInit = (worker) => {
@@ -345,6 +372,34 @@ describe('processing worker wrapper', () => {
         runtimeDegraded: true,
       }),
     );
+  });
+
+  it('reserves the ORT WASM runtime during main-thread startup for offline iPhone Safari', async () => {
+    const reserveWasmRuntime = vi.fn(async () => {
+      throw new RangeError('Out of memory');
+    });
+    vi.doMock('../gmnet-session.ts', () => ({
+      GMNetInferenceSession: class {
+        reserveWasmRuntime = reserveWasmRuntime;
+      },
+    }));
+    globalThis.Worker = MockWorker;
+    installOfflineReadyBundleRecord();
+    setOnline(false);
+    setUserAgent(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.3 Mobile/15E148 Safari/604.1',
+    );
+
+    const { initialize } = await createRuntimeFixture();
+    const result = await initialize();
+    vi.doUnmock('../gmnet-session.ts');
+
+    expect(reserveWasmRuntime).toHaveBeenCalledTimes(1);
+    expect(result).toEqual(expect.objectContaining({ ready: true, runtimeMode: 'main-thread-wasm' }));
+    expect(getSharedDiagnosticsRecorder(window).getEvents()).toContainEqual(expect.objectContaining({
+      name: 'ort-wasm-runtime-reservation-failed',
+      context: expect.objectContaining({ message: 'RangeError: Out of memory' }),
+    }));
   });
 
   it('retries startup on the main thread after offline worker init failure', async () => {
@@ -1036,6 +1091,49 @@ describe('processing worker wrapper', () => {
       name: 'ProcessingWorkerInferenceTimeoutError',
     });
     await vi.advanceTimersByTimeAsync(500_000);
+    await rejection;
+  });
+
+  it('keeps a progressing inference alive past the stall timeout and cancels once worker progress stops', async () => {
+    vi.useFakeTimers();
+    globalThis.Worker = MockWorker;
+    let emitTile: (tile: number) => void = () => {};
+
+    MockWorker.onProcess = (worker, message) => {
+      const send = (event: Record<string, unknown>) => worker.emit('message', {
+        data: { type: 'progress', jobId: message.jobId, event },
+      });
+      emitTile = (tile) => send({
+        phase: 'stage-progress',
+        stage: 'generate-gain-map',
+        stageProgress: tile,
+        gmnetExecutionProvider: 'wasm',
+        gmnetCheckpointTilesCompleted: tile,
+        gmnetCheckpointTilesTotal: 448,
+      });
+      queueMicrotask(() => send({ phase: 'stage-complete', stage: 'wasm-load' }));
+      queueMicrotask(() => emitTile(0));
+    };
+
+    const { process } = await createRuntimeFixture();
+    const file = new File([new Uint8Array([1, 2, 3])], 'input.jpg', { type: 'image/jpeg' });
+    let settled = false;
+    const promise = process(file, {});
+    promise.then(() => { settled = true; }, () => { settled = true; });
+
+    await Promise.resolve();
+    await Promise.resolve();
+    for (let tile = 1; tile <= 14; tile += 1) {
+      await vi.advanceTimersByTimeAsync(60_000);
+      emitTile(tile);
+    }
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    const rejection = expect(promise).rejects.toMatchObject({
+      name: 'ProcessingWorkerInferenceTimeoutError',
+    });
+    await vi.advanceTimersByTimeAsync(601_000);
     await rejection;
   });
 

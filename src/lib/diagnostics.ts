@@ -544,6 +544,32 @@ export function createDiagnosticsRecorder(
   let nextSequence =
     events.reduce((maxValue, event) => Math.max(maxValue, Number(event?.sequence) || 0), -1) + 1;
 
+  let persistFailureRecorded = false;
+
+  // Diagnostics must never break processing: on storage failure (e.g. quota)
+  // keep the in-memory timeline and note the failure once.
+  function persist(write: () => void): void {
+    try {
+      write();
+    } catch (error) {
+      if (persistFailureRecorded) {
+        return;
+      }
+      persistFailureRecorded = true;
+      events = [...events, {
+        eventId: createId('diag'),
+        sessionId,
+        sequence: nextSequence++,
+        timestamp: now(),
+        category: 'storage',
+        name: 'diagnostics-persist-failed',
+        severity: 'warning',
+        context: { errorName: String((error as { name?: unknown })?.name ?? 'unknown') },
+      }];
+      trimEvents();
+    }
+  }
+
   function trimEvents(): void {
     while (events.length > maxEvents) {
       const firstNonCriticalIndex = events.findIndex((event) => event.severity !== 'error');
@@ -573,7 +599,7 @@ export function createDiagnosticsRecorder(
         : normalizeNullableNumber(persistedSession?.recentProcessingCompletionAt);
     const { processingSnapshot: ignoredProcessingSnapshot, ...restContext } = context;
     void ignoredProcessingSnapshot;
-    runtime.localStorage?.setItem(
+    persist(() => runtime.localStorage?.setItem(
       DIAGNOSTICS_ACTIVE_SESSION_KEY,
       JSON.stringify({
         sessionId,
@@ -587,7 +613,7 @@ export function createDiagnosticsRecorder(
         queueId: processingSnapshot?.currentQueueId ?? null,
         stage: processingSnapshot?.currentStage ?? null,
       }),
-    );
+    ));
   }
 
   return {
@@ -604,7 +630,7 @@ export function createDiagnosticsRecorder(
       };
       events = [...events, event];
       trimEvents();
-      persistEvents(runtime, persistKey, events);
+      persist(() => persistEvents(runtime, persistKey, events));
       return event;
     },
     getEvents: () => events.map((event) => ({ ...event, context: { ...event.context } })),

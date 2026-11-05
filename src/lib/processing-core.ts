@@ -1,6 +1,7 @@
 import { assembleUltraHdr, extractUltraHdr, isUltraHdr } from './makebetterjpegs-codecs.ts';
 import { createPipelineTelemetry } from './pipeline-telemetry.js';
 import { UHDREncoder } from './ultrahdr-wasm.js';
+import { reclaimUnreachableWasmMemory } from './wasm-memory-reclaim.ts';
 import { ensureMakeBetterJpegsLoaded } from './makebetterjpegs-runtime.ts';
 import {
     stripExifSegments,
@@ -791,6 +792,9 @@ export async function processImage(file: File, options: ProcessOptions = {}): Pr
     try {
         await telemetry.runStage('wasm-load', async () => {
             throwIfAborted(mergedOptions.abortSignal);
+            if (reclaimUnreachableWasmMemory()) {
+                telemetry.emitStageProgress('wasm-load', 0, { substage: 'wasm-memory-reclaimed' });
+            }
             await ensureMakeBetterJpegsLoaded();
         });
 

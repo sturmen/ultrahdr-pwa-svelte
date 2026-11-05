@@ -1,3 +1,4 @@
+import { withMakeBetterJpegs } from './makebetterjpegs-runtime.ts';
 import libheifFactory from './libheif-browser.js';
 import { extractExifApp1PayloadFromInput } from './input-exif.js';
 import { extractExifOrientation } from './exif-utils.js';
@@ -92,8 +93,6 @@ type FloatDecodedHdrIntentImage = Pick<
     'data' | 'width' | 'height' | 'strideBytes' | 'format' | 'ct'
 >;
 type DecodedHdrIntentImage = PackedDecodedHdrIntentImage | FloatDecodedHdrIntentImage;
-
-let libheif: LibHeifModule | null = null;
 
 type HeifProbeSink = (substage: string) => void;
 let heifProbeSink: HeifProbeSink | null = null;
@@ -404,58 +403,15 @@ export function resolveHdrIntentFormat(input: {
     return { format: 'rgbaf16', downgraded: false, reason: null };
 }
 
-/**
- * Bilinear downscale of an interleaved 16-bit RGBA buffer (libheif
- * `heif_chroma_interleaved_RRGGBBAA_LE` output) into a new tightly-packed
- * buffer of dst dimensions. Used to cap HDR-intent input dimensions before
- * libultrahdr encode to avoid wasm32 `std::bad_alloc` aborts on high-MP
- * inputs.
- */
-export function downscale16BitInterleavedRgba(
-    src: Uint8Array,
-    srcWidth: number,
-    srcHeight: number,
-    srcStrideBytes: number,
-    dstWidth: number,
-    dstHeight: number,
-): { data: Uint8Array; strideBytes: number } {
-    const dst = new Uint8Array(dstWidth * dstHeight * 8);
-    const srcView = new DataView(src.buffer, src.byteOffset, src.byteLength);
-    const dstView = new DataView(dst.buffer);
-    const scaleX = srcWidth / dstWidth;
-    const scaleY = srcHeight / dstHeight;
-    const maxX = srcWidth - 1;
-    const maxY = srcHeight - 1;
-    for (let y = 0; y < dstHeight; y++) {
-        const sy = (y + 0.5) * scaleY - 0.5;
-        const y0 = Math.max(0, Math.floor(sy));
-        const y1 = Math.min(maxY, y0 + 1);
-        const wy = Math.max(0, Math.min(1, sy - y0));
-        const inv_wy = 1 - wy;
-        for (let x = 0; x < dstWidth; x++) {
-            const sx = (x + 0.5) * scaleX - 0.5;
-            const x0 = Math.max(0, Math.floor(sx));
-            const x1 = Math.min(maxX, x0 + 1);
-            const wx = Math.max(0, Math.min(1, sx - x0));
-            const inv_wx = 1 - wx;
-            const off00 = y0 * srcStrideBytes + x0 * 8;
-            const off01 = y0 * srcStrideBytes + x1 * 8;
-            const off10 = y1 * srcStrideBytes + x0 * 8;
-            const off11 = y1 * srcStrideBytes + x1 * 8;
-            const dstOffset = (y * dstWidth + x) * 8;
-            for (let c = 0; c < 4; c++) {
-                const p00 = srcView.getUint16(off00 + c * 2, true);
-                const p01 = srcView.getUint16(off01 + c * 2, true);
-                const p10 = srcView.getUint16(off10 + c * 2, true);
-                const p11 = srcView.getUint16(off11 + c * 2, true);
-                const top = p00 * inv_wx + p01 * wx;
-                const bot = p10 * inv_wx + p11 * wx;
-                const val = Math.round(top * inv_wy + bot * wy);
-                dstView.setUint16(dstOffset + c * 2, Math.max(0, Math.min(65535, val)), true);
-            }
-        }
-    }
-    return { data: dst, strideBytes: dstWidth * 8 };
+/** Resample little-endian libheif RGBA16 rows through the shared engine. */
+export async function downscale16BitInterleavedRgba(
+    src: Uint8Array, srcWidth: number, srcHeight: number, srcStrideBytes: number,
+    dstWidth: number, dstHeight: number,
+): Promise<{ data: Uint8Array; strideBytes: number }> {
+    return withMakeBetterJpegs('resize-raster16', engine => ({
+        data: engine.resize_raster16(src, srcWidth, srcHeight, srcStrideBytes, dstWidth, dstHeight),
+        strideBytes: dstWidth * 8,
+    }));
 }
 
 function scaleChannelTo10Bit(codeValue: number, codeMax: number): number {
@@ -475,17 +431,15 @@ function getHdrIntentTransfer(nclx: HdrNclxInfo): HdrIntentTransfer {
     return nclx.transfer === HEIF_TRANSFER_PQ ? 'pq' : 'hlg';
 }
 
+// A fresh instance per decode: a cached one would keep its grown heap (hundreds of
+// MB for large HDR inputs) for the thread's lifetime and starve later codecs.
 async function initLibHeif(): Promise<LibHeifModule> {
-    if (libheif) {
-        return libheif;
-    }
     const wasmUrl = resolveRuntimeAssetUrl(LIBHEIF_WASM_BINARY_ASSET);
     const { asset: wasmBinary } = await fetchRuntimeAssetBuffer(LIBHEIF_WASM_BINARY_ASSET);
-    libheif = await libheifFactory({
+    return await libheifFactory({
         wasmBinary,
         locateFile: (path) => (path.endsWith('.wasm') ? wasmUrl : path),
     }) as LibHeifModule;
-    return libheif;
 }
 
 export type PeakNormalizationOutcome =
@@ -509,13 +463,13 @@ export interface DecodePrimaryToHdrIntentResult {
     peakNormalization: PeakNormalizationOutcome | null;
 }
 
-function decodePrimaryToHdrIntent(
+async function decodePrimaryToHdrIntent(
     heif: LibHeifModule,
     primaryImage: HeifPrimaryImage,
     nclx: HdrNclxInfo,
     orientation: number,
     options: { memoryTier?: HdrIntentMemoryTier; targetPeakLinear?: number; filename?: string } = {},
-): DecodePrimaryToHdrIntentResult {
+): Promise<DecodePrimaryToHdrIntentResult> {
     let width = primaryImage.get_width();
     let height = primaryImage.get_height();
     emitHeifProbe('heif-pre-decode-image2');
@@ -568,7 +522,7 @@ function decodePrimaryToHdrIntent(
     const longEdgeCap = HDR_INTENT_MAX_LONG_EDGE;
     const constrained = constrainHdrIntentDimensions(width, height, longEdgeCap);
     if (constrained.changed) {
-        const downscaled = downscale16BitInterleavedRgba(
+        const downscaled = await downscale16BitInterleavedRgba(
             effectiveSrcBytes,
             width,
             height,
@@ -793,7 +747,7 @@ export async function processHeifHdr(
         const primary = images[0];
         const memoryTier = getProcessingProfile().memoryTier;
         emitHeifProbe('heif-pre-decode-primary');
-        const decodeResult = decodePrimaryToHdrIntent(heif, primary, supportedNclx, orientation, {
+        const decodeResult = await decodePrimaryToHdrIntent(heif, primary, supportedNclx, orientation, {
             memoryTier,
             targetPeakLinear: options.targetPeakLinear,
             filename: file.name || undefined,

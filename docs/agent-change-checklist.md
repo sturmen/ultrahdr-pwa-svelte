@@ -17,6 +17,9 @@
 
 ## Runtime Asset Discipline
 
+- Prefer the shared makebetterjpegs engine for equivalent image operations; verify wasm32 support, input formats and metadata policy before removing a fallback codec.
+- For engine binding changes, rebuild with `npm run build:engine` before running real-WASM tests. Test caller-owned buffers, result pixels and operation/failure/release breadcrumbs through the shared asset seam.
+
 - Do not fetch runtime assets directly with raw `fetch(...)` from feature or loader code.
 - Add every WASM, model, worker helper, module wrapper, and processing runtime artifact to `src/lib/runtime-asset-definitions.ts` before using it at runtime.
 - Load runtime assets through `src/lib/runtime-assets.ts` helpers so URL versioning, Cache Storage fallback, cache-name lookup, and diagnostics context remain consistent.

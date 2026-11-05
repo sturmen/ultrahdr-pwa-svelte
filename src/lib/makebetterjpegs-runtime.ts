@@ -66,3 +66,7 @@ export async function withMakeBetterJpegs<T>(
     record('instance-released', { operation, memoryBytes: memory.buffer.byteLength });
   }
 }
+
+export function recordMakeBetterJpegsWarning(operation: string, diagnosticCode: string, message: string): void {
+  record('operation-warning', { operation, diagnosticCode, message });
+}

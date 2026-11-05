@@ -114,6 +114,16 @@ describe('jpegtran-rotate', () => {
     });
   });
 
+  it('uses a fresh jpegtran instance per transform so a grown WASM heap is not retained', async () => {
+    const { rotateJpeg } = await import('../jpegtran-rotate.js');
+    const input = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+
+    await rotateJpeg(input, '90');
+    await rotateJpeg(input, '270');
+
+    expect(window.createJpegtranWasm).toHaveBeenCalledTimes(2);
+  });
+
   it('accepts ArrayBuffer input bytes', async () => {
     const { rotateJpeg } = await import('../jpegtran-rotate.js');
     const input = new Uint8Array([1, 2, 3, 4]);

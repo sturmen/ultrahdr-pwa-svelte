@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const inferenceSessionCreate = vi.fn();
+const wasmBundleSessionCreate = vi.fn();
 
 vi.mock('onnxruntime-web/webgpu', () => ({
   env: {},
@@ -15,7 +16,7 @@ vi.mock('onnxruntime-web/webgpu', () => ({
 vi.mock('onnxruntime-web/wasm', () => ({
   env: {},
   InferenceSession: {
-    create: inferenceSessionCreate,
+    create: wasmBundleSessionCreate,
   },
 }));
 
@@ -23,6 +24,49 @@ describe('GMNetInferenceSession', () => {
   beforeEach(() => {
     vi.resetModules();
     inferenceSessionCreate.mockReset();
+    wasmBundleSessionCreate.mockReset();
+  });
+
+  it('reserves the shared ORT WASM runtime with a released probe session', async () => {
+    const release = vi.fn(async () => {});
+    inferenceSessionCreate.mockResolvedValue({ release });
+
+    const { GMNetInferenceSession } = await import('../gmnet-session.ts');
+    const { ORT_RUNTIME_PROBE_MODEL } = await import('../ort-runtime-probe-model.ts');
+    const session = new GMNetInferenceSession({
+      runtime: { navigator: { userAgent: 'Mozilla/5.0 Firefox/123.0', platform: 'MacIntel' } },
+    });
+
+    await session.reserveWasmRuntime();
+
+    expect(wasmBundleSessionCreate).not.toHaveBeenCalled();
+    expect(inferenceSessionCreate).toHaveBeenCalledWith(ORT_RUNTIME_PROBE_MODEL, { executionProviders: ['wasm'] });
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it('creates wasm sessions on the WebGPU bundle runtime instead of loading a second ORT WASM heap', async () => {
+    // JSC allows only a few 4 GiB-max shared WASM memories per process; each ORT copy needs one.
+    inferenceSessionCreate.mockResolvedValue({ executionProviders: ['wasm'] });
+
+    const { GMNetInferenceSession } = await import('../gmnet-session.ts');
+    const session = new GMNetInferenceSession({
+      runtime: {
+        navigator: { userAgent: 'Mozilla/5.0 Firefox/123.0', platform: 'MacIntel' },
+        performance: { now: () => 100 },
+        fetch: vi.fn(async () => new Response(new Uint8Array([1, 2, 3, 4]), {
+          status: 200,
+          headers: { 'content-type': 'application/octet-stream' },
+        })),
+      },
+    });
+
+    await session.init('realworld', { forceExecutionProviders: ['wasm'], forceReload: true });
+
+    expect(wasmBundleSessionCreate).not.toHaveBeenCalled();
+    expect(inferenceSessionCreate).toHaveBeenCalledTimes(2);
+    expect(inferenceSessionCreate.mock.calls.map(([, options]) => options.executionProviders))
+      .toEqual([['wasm'], ['wasm']]);
+    expect(session.activeExecutionProvider).toBe('wasm');
   });
 
   it('preserves model load diagnostics when session creation fails offline', async () => {

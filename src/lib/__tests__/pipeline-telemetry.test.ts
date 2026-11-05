@@ -72,6 +72,21 @@ describe('pipeline-telemetry', () => {
     );
   });
 
+  it('bounds error stacks so data: module URLs cannot overflow persisted diagnostics', async () => {
+    const onProgress = vi.fn();
+    const telemetry = createPipelineTelemetry({ fileName: 'big.HIF', onProgress });
+    const error = new Error('Aborted()');
+    const dataUrl = `data:text/javascript;charset=utf-8,${'var%20x%3D1%3B'.repeat(200_000)}`;
+    error.stack = `nA@${dataUrl}:1:6756\nSe@${dataUrl}:1:9000\nrun@http://localhost/assets/core.js:1:2`;
+
+    await expect(telemetry.runStage('preprocess-file', async () => { throw error; })).rejects.toThrow('Aborted()');
+
+    const stageError = onProgress.mock.calls.map(([event]) => event).find((event) => event.phase === 'stage-error');
+    expect(stageError.error.stack.length).toBeLessThanOrEqual(2000);
+    expect(stageError.error.stack).toContain('nA@data:…');
+    expect(stageError.error.stack).toContain('run@http://localhost/assets/core.js:1:2');
+  });
+
   it('dispatches a browser event for observers', () => {
     const listener = vi.fn();
     window.addEventListener(PIPELINE_PROGRESS_EVENT, listener);

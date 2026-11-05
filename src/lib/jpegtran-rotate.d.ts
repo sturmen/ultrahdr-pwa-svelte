@@ -6,7 +6,7 @@ export class JpegTransformError extends Error {
 }
 
 export function resetJpegtranForTests(): void;
-export function ensureJpegtranLoaded(): Promise<unknown>;
+export function createJpegtran(): Promise<unknown>;
 export function rotateJpeg(
     inputBytes: Uint8Array | ArrayBuffer,
     transform: JpegTransform,

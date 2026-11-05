@@ -1,3 +1,4 @@
+import { withMakeBetterJpegs } from './makebetterjpegs-runtime.ts';
 import { decodeRaster } from './makebetterjpegs-codecs.ts';
 
 export type RasterImageLike = ImageData | {
@@ -13,7 +14,6 @@ type JimpBitmapImage = {
     width: number;
     height: number;
   };
-  resize(options: { w: number; h: number; mode?: unknown }): unknown;
   rotate(options: number): unknown;
 };
 
@@ -23,18 +23,8 @@ type JimpBitmapConstructor = new (options: {
   data: Uint8Array;
 }) => JimpBitmapImage;
 
-type RgbaSource = {
-  width: number;
-  height: number;
-  data: Uint8ClampedArray;
-  colorSpace?: PredefinedColorSpace;
-};
-
 type JimpModuleLike = {
   Jimp: JimpBitmapConstructor;
-  ResizeStrategy: {
-    BILINEAR: unknown;
-  };
 };
 
 let jimpModulePromise: Promise<JimpModuleLike> | null = null;
@@ -76,108 +66,18 @@ function normalizeDimensions(
   };
 }
 
-function createTargetImageData(source: RgbaSource, width: number, height: number): ImageData {
-  return new ImageData(
-    new Uint8ClampedArray(width * height * 4),
-    width,
-    height,
-    source.colorSpace ? { colorSpace: source.colorSpace } : undefined,
-  );
-}
-
-function copyPixel(
-  source: Uint8ClampedArray,
-  sourceWidth: number,
-  sourceX: number,
-  sourceY: number,
-  target: Uint8ClampedArray,
-  targetIndex: number,
-  weight: number,
-): void {
-  const sourceIndex = (sourceY * sourceWidth + sourceX) * 4;
-  target[targetIndex] += source[sourceIndex] * weight;
-  target[targetIndex + 1] += source[sourceIndex + 1] * weight;
-  target[targetIndex + 2] += source[sourceIndex + 2] * weight;
-  target[targetIndex + 3] += source[sourceIndex + 3] * weight;
-}
-
-function bilinearResize(source: RgbaSource, width: number, height: number): ImageData {
-  if (source.width === width && source.height === height) {
-    return new ImageData(
-      new Uint8ClampedArray(source.data),
-      source.width,
-      source.height,
-      source.colorSpace ? { colorSpace: source.colorSpace } : undefined,
-    );
-  }
-
-  const target = createTargetImageData(source, width, height);
-  const xScale = source.width / width;
-  const yScale = source.height / height;
-
-  for (let y = 0; y < height; y += 1) {
-    const sourceY = (y + 0.5) * yScale - 0.5;
-    const y0 = Math.max(0, Math.floor(sourceY));
-    const y1 = Math.min(source.height - 1, y0 + 1);
-    const wy = sourceY - y0;
-
-    for (let x = 0; x < width; x += 1) {
-      const sourceX = (x + 0.5) * xScale - 0.5;
-      const x0 = Math.max(0, Math.floor(sourceX));
-      const x1 = Math.min(source.width - 1, x0 + 1);
-      const wx = sourceX - x0;
-      const targetIndex = (y * width + x) * 4;
-
-      copyPixel(source.data, source.width, x0, y0, target.data, targetIndex, (1 - wx) * (1 - wy));
-      copyPixel(source.data, source.width, x1, y0, target.data, targetIndex, wx * (1 - wy));
-      copyPixel(source.data, source.width, x0, y1, target.data, targetIndex, (1 - wx) * wy);
-      copyPixel(source.data, source.width, x1, y1, target.data, targetIndex, wx * wy);
+async function transformRaster(source: ImageData, width: number, height: number, rotation: number): Promise<ImageData> {
+  return withMakeBetterJpegs(rotation === 0 ? 'resize-raster' : 'rotate-raster', engine => {
+    const raster = engine.transform_raster(new Uint8Array(source.data.buffer, source.data.byteOffset, source.data.byteLength),
+      source.width, source.height, width, height, rotation);
+    try {
+      const data = raster.rgba();
+      return new ImageData(new Uint8ClampedArray(data.buffer as ArrayBuffer, data.byteOffset, data.byteLength),
+        raster.width, raster.height, { colorSpace: source.colorSpace });
+    } finally {
+      raster.free();
     }
-  }
-
-  return target;
-}
-
-function rotateOrthogonal(source: RgbaSource, rotation: number): ImageData {
-  if (rotation === 0) {
-    return new ImageData(
-      new Uint8ClampedArray(source.data),
-      source.width,
-      source.height,
-      source.colorSpace ? { colorSpace: source.colorSpace } : undefined,
-    );
-  }
-
-  const targetWidth = rotation === 180 ? source.width : source.height;
-  const targetHeight = rotation === 180 ? source.height : source.width;
-  const target = createTargetImageData(source, targetWidth, targetHeight);
-
-  for (let sourceY = 0; sourceY < source.height; sourceY += 1) {
-    for (let sourceX = 0; sourceX < source.width; sourceX += 1) {
-      let targetX = sourceX;
-      let targetY = sourceY;
-
-      if (rotation === 90) {
-        targetX = source.height - 1 - sourceY;
-        targetY = sourceX;
-      } else if (rotation === 180) {
-        targetX = source.width - 1 - sourceX;
-        targetY = source.height - 1 - sourceY;
-      } else if (rotation === 270) {
-        targetX = sourceY;
-        targetY = source.width - 1 - sourceX;
-      }
-
-      const sourceIndex = (sourceY * source.width + sourceX) * 4;
-      const targetIndex = (targetY * targetWidth + targetX) * 4;
-      target.data[targetIndex] = source.data[sourceIndex];
-      target.data[targetIndex + 1] = source.data[sourceIndex + 1];
-      target.data[targetIndex + 2] = source.data[sourceIndex + 2];
-      target.data[targetIndex + 3] = source.data[sourceIndex + 3];
-    }
-  }
-
-  return target;
+  });
 }
 
 function toJimpImage(imageData: ImageData, JimpBitmap: JimpBitmapConstructor): JimpBitmapImage {
@@ -217,20 +117,7 @@ export async function resizeRasterImage(
     return normalized;
   }
 
-  const jimpModule = await loadJimpModule();
-  const image = toJimpImage(normalized, jimpModule.Jimp as unknown as JimpBitmapConstructor);
-  image.resize({ w: width, h: height, mode: jimpModule.ResizeStrategy.BILINEAR });
-  return fromJimpImage(image, normalized.colorSpace);
-}
-
-export function resizeRasterImageSync(
-  imageData: RasterImageLike,
-  targetWidth: number,
-  targetHeight: number,
-): ImageData {
-  const normalized = normalizeImageData(imageData);
-  const { width, height } = normalizeDimensions(normalized, targetWidth, targetHeight);
-  return bilinearResize(normalized, width, height);
+  return transformRaster(normalized, width, height, 0);
 }
 
 export async function rotateRasterImage(
@@ -243,7 +130,7 @@ export async function rotateRasterImage(
     return normalized;
   }
   if (rotation === 90 || rotation === 180 || rotation === 270) {
-    return rotateOrthogonal(normalized, rotation);
+    return transformRaster(normalized, normalized.width, normalized.height, rotation);
   }
 
   const jimpModule = await loadJimpModule();

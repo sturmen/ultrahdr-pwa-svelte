@@ -121,6 +121,68 @@ describe('runtime initialization', () => {
     expect(progressEvents.some((event) => Array.isArray(event.probeAttempts))).toBe(false);
   });
 
+  function createSessionWithReservation(reserveWasmRuntime: () => Promise<void>, calls: string[]) {
+    const session = {
+      init: vi.fn(async (_variant, options = {}) => {
+        calls.push('init');
+        session.activeExecutionProvider = options.forceExecutionProviders?.[0] || 'webgpu';
+      }),
+      run: vi.fn(async () => createSmokeOutputRgba()),
+      reserveWasmRuntime: vi.fn(async () => {
+        calls.push('reserve');
+        await reserveWasmRuntime();
+      }),
+      on: vi.fn(),
+      off: vi.fn(),
+      activeExecutionProvider: 'webgpu',
+    };
+    return session;
+  }
+
+  it('reserves the ORT WASM runtime before any GMNet session and reports it on onnx-load', async () => {
+    const calls: string[] = [];
+    const session = createSessionWithReservation(async () => {}, calls);
+    const progressEvents = [];
+
+    await initializeRuntime({
+      runtime: createRuntimeWithGpuAndWebGl(),
+      sessionFactory: () => session,
+      loadSmokeImageData: vi.fn(async () => createSmokeImageData()),
+      onProgress: (event) => progressEvents.push(event),
+    });
+
+    expect(calls[0]).toBe('reserve');
+    expect(calls).toContain('init');
+    expect(progressEvents).toContainEqual(expect.objectContaining({
+      stepId: 'onnx-load',
+      status: 'passed',
+      ortWasmRuntime: 'reserved',
+    }));
+  });
+
+  it('continues startup and reports the reason when the ORT WASM runtime cannot be reserved', async () => {
+    const calls: string[] = [];
+    const session = createSessionWithReservation(async () => {
+      throw new RangeError('Out of memory');
+    }, calls);
+    const progressEvents = [];
+
+    const result = await initializeRuntime({
+      runtime: createRuntimeWithGpuAndWebGl(),
+      sessionFactory: () => session,
+      loadSmokeImageData: vi.fn(async () => createSmokeImageData()),
+      onProgress: (event) => progressEvents.push(event),
+    });
+
+    expect(result).toEqual(expect.objectContaining({ resolvedExecutionProvider: 'webgpu' }));
+    expect(progressEvents).toContainEqual(expect.objectContaining({
+      stepId: 'onnx-load',
+      status: 'passed',
+      ortWasmRuntime: 'unavailable',
+      ortWasmRuntimeError: 'RangeError: Out of memory',
+    }));
+  });
+
   it('emits progress events in checklist order and succeeds with webgpu on first attempt', async () => {
     const runtime = createRuntimeWithGpuAndWebGl();
     const resolveGainMapCapability = vi.fn();

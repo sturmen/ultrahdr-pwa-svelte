@@ -163,3 +163,65 @@ pub fn assemble_ultrahdr(
     }
     Ok(output)
 }
+
+#[wasm_bindgen]
+pub fn transform_raster(
+    pixels: Vec<u8>, width: u32, height: u32,
+    target_width: u32, target_height: u32, rotation: u16,
+) -> Result<Raster, JsValue> {
+    if width == 0 || height == 0 || target_width == 0 || target_height == 0 {
+        return Err(error("Raster dimensions must be positive"));
+    }
+    let image = image::RgbaImage::from_raw(width, height, pixels)
+        .ok_or_else(|| error("RGBA pixels do not match dimensions"))?;
+    let image = image::DynamicImage::ImageRgba8(image);
+    let resized = if width == target_width && height == target_height { image } else {
+        image.resize_exact(target_width, target_height, image::imageops::FilterType::Triangle)
+    };
+    let output = crate::processing::apply_rotation(resized, rotation).map_err(error)?.into_rgba8();
+    Ok(Raster { width: output.width(), height: output.height(), pixels: output.into_raw() })
+}
+
+#[wasm_bindgen]
+pub fn resize_raster16(
+    pixels: &[u8], width: u32, height: u32, stride: usize,
+    target_width: u32, target_height: u32,
+) -> Result<Vec<u8>, JsValue> {
+    let row_bytes = (width as usize).checked_mul(8).ok_or_else(|| error("Raster row overflow"))?;
+    let length = stride.checked_mul(height as usize).ok_or_else(|| error("Raster size overflow"))?;
+    if width == 0 || height == 0 || target_width == 0 || target_height == 0
+        || stride < row_bytes || pixels.len() < length {
+        return Err(error("Invalid RGBA16 dimensions, stride or buffer"));
+    }
+    let mut samples = Vec::with_capacity(width as usize * height as usize * 4);
+    for row in pixels[..length].chunks_exact(stride) {
+        samples.extend(row[..row_bytes].chunks_exact(2).map(|bytes| u16::from_le_bytes([bytes[0], bytes[1]])));
+    }
+    let image = image::ImageBuffer::<image::Rgba<u16>, Vec<u16>>::from_raw(width, height, samples)
+        .ok_or_else(|| error("RGBA16 pixels do not match dimensions"))?;
+    let output = image::imageops::resize(&image, target_width, target_height, image::imageops::FilterType::Triangle);
+    Ok(output.into_raw().into_iter().flat_map(u16::to_le_bytes).collect())
+}
+
+#[wasm_bindgen]
+pub fn prepare_gmnet_input(pixels: Vec<u8>, width: u32, height: u32) -> Result<Vec<f32>, JsValue> {
+    let rgba = image::RgbaImage::from_raw(width, height, pixels)
+        .ok_or_else(|| error("RGBA pixels do not match dimensions"))?;
+    let rgb = image::DynamicImage::ImageRgba8(rgba).into_rgb8();
+    Ok(crate::gainmap_processor::rgb_image_to_nchw(&rgb))
+}
+
+#[wasm_bindgen]
+pub fn quantize_gain_map(values: &[f32], width: u32, height: u32, on_warning: &Function) -> Result<Raster, JsValue> {
+    if values.len() != width as usize * height as usize {
+        return Err(error("GMNet output shape mismatch"));
+    }
+    let mut diagnostics = |event: crate::DiagnosticEvent| {
+        let _ = on_warning.call2(&JsValue::NULL, &JsValue::from_str(&event.code), &JsValue::from_str(&event.message));
+    };
+    let luma = crate::gainmap_processor::validate_and_quantize_gain_map(values, false, &mut diagnostics).map_err(error)?;
+    let image = image::GrayImage::from_raw(width, height, luma)
+        .ok_or_else(|| error("Gain map does not match dimensions"))?;
+    let pixels = image::DynamicImage::ImageLuma8(image).into_rgba8().into_raw();
+    Ok(Raster { width, height, pixels })
+}

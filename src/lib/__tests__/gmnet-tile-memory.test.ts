@@ -7,10 +7,6 @@ vi.mock('onnxruntime-web/webgpu', () => ({
   env: {},
   InferenceSession: { create: vi.fn() },
 }));
-vi.mock('onnxruntime-web/wasm', () => ({
-  env: {},
-  InferenceSession: { create: vi.fn() },
-}));
 
 function createMemoryStorage() {
   const data = new Map<string, string>();

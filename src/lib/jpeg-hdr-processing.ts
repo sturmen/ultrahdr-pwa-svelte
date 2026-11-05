@@ -1,7 +1,7 @@
 import { decodeJpegli } from './jpegli-decoder.js';
 import { extractExifApp1PayloadFromInput } from './input-exif.js';
 import { recordProcessingMemoryDiagnostics } from './diagnostics-events.ts';
-import { resizeRasterImageSync } from './raster-image.ts';
+import { resizeRasterImage } from './raster-image.ts';
 import { HDR_INTENT_MAX_LONG_EDGE } from './constants.ts';
 import { constrainHdrIntentDimensions } from './hdr-intent-dimensions.ts';
 import type { HdrIntentJpegResult, PackedHdrIntentPayload } from './processing-types.ts';
@@ -227,7 +227,7 @@ export async function processJpegHdr(file: File, options: ProcessJpegHdrOptions 
     const sourceHeight = decoded.height;
     const constrained = constrainHdrIntentDimensions(sourceWidth, sourceHeight, HDR_INTENT_MAX_LONG_EDGE);
     if (constrained.changed) {
-        const resized = resizeRasterImageSync(
+        const resized = await resizeRasterImage(
             {
                 width: sourceWidth,
                 height: sourceHeight,

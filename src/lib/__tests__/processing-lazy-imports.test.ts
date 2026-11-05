@@ -81,6 +81,8 @@ vi.mock('../jpegli-decoder.js', () => ({
   })),
 }));
 
+vi.mock('../wasm-memory-reclaim.ts', () => ({ reclaimUnreachableWasmMemory: vi.fn(() => true) }));
+
 describe('processing-core lazy imports', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -97,6 +99,22 @@ describe('processing-core lazy imports', () => {
 
     expect(result).toBeInstanceOf(Blob);
     expect(assembleUltraHdr).toHaveBeenCalledTimes(1);
+  });
+
+  it('reclaims unreachable WASM heaps from earlier jobs before loading codecs', async () => {
+    const { processImage } = await import('../processing-core.js');
+    const { reclaimUnreachableWasmMemory } = await import('../wasm-memory-reclaim.ts');
+    const onProgress = vi.fn();
+    const file = new File([new Uint8Array([1, 2, 3, 4])], 'input.jpg', { type: 'image/jpeg' });
+
+    await processImage(file, { stripExif: true, discardGainMap: true, onProgress });
+
+    expect(reclaimUnreachableWasmMemory).toHaveBeenCalledTimes(1);
+    expect(onProgress).toHaveBeenCalledWith(expect.objectContaining({
+      phase: 'stage-progress',
+      stage: 'wasm-load',
+      substage: 'wasm-memory-reclaimed',
+    }));
   });
 });
 

@@ -7,7 +7,7 @@ import {
   JPEGTRAN_WASM_SCRIPT_ASSET,
 } from './runtime-asset-definitions.ts';
 
-let jpegtranWasmModule: {
+type JpegtranWasm = {
   _jpegtran_wasm_create(): number;
   _jpegtran_wasm_destroy(state: number): void;
   _jpegtran_wasm_transform(state: number, inputPtr: number, inputSize: number, transformCode: number, trim: number, perfect: number): number;
@@ -24,7 +24,12 @@ let jpegtranWasmModule: {
   _free(ptr: number): void;
   UTF8ToString?(ptr: number): string;
   HEAPU8: Uint8Array;
-} | null = null;
+};
+type JpegtranFactory = (options: Record<string, unknown>) => Promise<JpegtranWasm>;
+
+// Only the factory is cached: each transform gets a fresh instance so its grown
+// heap (over 200 MB for a 24 MP rotation) is collectible afterwards.
+let jpegtranFactory: JpegtranFactory | null = null;
 
 const TRANSFORM_CODE_BY_NAME: Record<string, number> = Object.freeze({
   flipH: 1,
@@ -70,24 +75,17 @@ export class JpegTransformError extends Error {
 }
 
 export function resetJpegtranForTests(): void {
-  jpegtranWasmModule = null;
+  jpegtranFactory = null;
 }
 
-export async function ensureJpegtranLoaded() {
-  if (jpegtranWasmModule) {
-    return jpegtranWasmModule;
-  }
-
+async function loadJpegtranFactory(): Promise<JpegtranFactory> {
   const runtime = globalThis as typeof globalThis & {
-    createJpegtranWasm?: (options: Record<string, unknown>) => Promise<typeof jpegtranWasmModule>;
-    window?: { createJpegtranWasm?: (options: Record<string, unknown>) => Promise<typeof jpegtranWasmModule> };
+    createJpegtranWasm?: JpegtranFactory;
+    window?: { createJpegtranWasm?: JpegtranFactory };
   };
   const globalFactory = runtime.createJpegtranWasm || runtime.window?.createJpegtranWasm;
   if (typeof globalFactory === 'function') {
-    jpegtranWasmModule = await globalFactory({
-      locateFile: (path: string) => resolveVersionedRuntimeAssetPath(`assets/${path}`, 'wasm'),
-    });
-    return jpegtranWasmModule;
+    return globalFactory;
   }
 
   const wasmJsPath = resolveRuntimeAssetUrl(JPEGTRAN_WASM_SCRIPT_ASSET);
@@ -95,10 +93,7 @@ export async function ensureJpegtranLoaded() {
     const importedModule = await import(/* @vite-ignore */ wasmJsPath);
     const createWasm = importedModule?.default || importedModule?.createJpegtranWasm;
     if (typeof createWasm === 'function') {
-      jpegtranWasmModule = await createWasm({
-        locateFile: (path: string) => resolveVersionedRuntimeAssetPath(`assets/${path}`, 'wasm'),
-      });
-      return jpegtranWasmModule;
+      return createWasm;
     }
     throw new Error('createJpegtranWasm not found in imported module');
   } catch {
@@ -108,16 +103,20 @@ export async function ensureJpegtranLoaded() {
     );
     const createWasm = evaluateFactory();
     if (typeof createWasm === 'function') {
-      jpegtranWasmModule = await createWasm({
-        locateFile: (path: string) => resolveVersionedRuntimeAssetPath(`assets/${path}`, 'wasm'),
-      });
-      return jpegtranWasmModule;
+      return createWasm;
     }
     throw new Error('Jpegtran WASM module failed to load');
   }
 }
 
-function createTransformFailureError(wasm: NonNullable<typeof jpegtranWasmModule>, state: number, transform: string): JpegTransformError {
+export async function createJpegtran(): Promise<JpegtranWasm> {
+  jpegtranFactory ??= await loadJpegtranFactory();
+  return jpegtranFactory({
+    locateFile: (path: string) => resolveVersionedRuntimeAssetPath(`assets/${path}`, 'wasm'),
+  });
+}
+
+function createTransformFailureError(wasm: JpegtranWasm, state: number, transform: string): JpegTransformError {
   const rawErrorCode = typeof wasm._jpegtran_wasm_get_last_error_code === 'function'
     ? Number(wasm._jpegtran_wasm_get_last_error_code(state)) || 0
     : 0;
@@ -185,7 +184,7 @@ export async function rotateJpeg(
     );
   }
 
-  const wasm = await ensureJpegtranLoaded();
+  const wasm = await createJpegtran();
   if (!wasm) {
     throw new JpegTransformError('Jpegtran WASM module failed to load', 'JPEG_TRANSFORM_INIT_FAILED');
   }

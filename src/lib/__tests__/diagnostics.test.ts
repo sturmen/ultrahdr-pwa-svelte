@@ -19,6 +19,28 @@ describe('diagnostics', () => {
     vi.restoreAllMocks();
   });
 
+  it('keeps recording in memory when localStorage rejects writes with a quota error', () => {
+    vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    });
+    const recorder = createDiagnosticsRecorder(window, { persistKey: '__test_diagnostics__' });
+
+    expect(() => {
+      recorder.record({ category: 'pipeline', name: 'stage-error', severity: 'error', context: {} });
+      recorder.record({ category: 'pipeline', name: 'stage-start', severity: 'info', context: {} });
+      recorder.markProcessingActive({ currentQueueId: 1 });
+      recorder.updateProcessingSnapshot({ currentQueueId: 1 });
+      recorder.markProcessingComplete({ currentQueueId: 1 });
+    }).not.toThrow();
+
+    const names = recorder.getEvents().map((event) => event.name);
+    expect(names).toEqual(['stage-error', 'diagnostics-persist-failed', 'stage-start']);
+    expect(recorder.getEvents()[1]).toEqual(expect.objectContaining({
+      severity: 'warning',
+      context: { errorName: 'QuotaExceededError' },
+    }));
+  });
+
   it('records a bounded ordered diagnostics timeline and persists critical context', () => {
     const recorder = createDiagnosticsRecorder(window, {
       maxEvents: 3,

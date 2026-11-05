@@ -135,6 +135,22 @@ describe('heic-processing.js', () => {
       );
     });
 
+    it('uses a fresh libheif instance per decode so a grown WASM heap is not retained', async () => {
+      const mockFile = new File(['test'], 'test.heic', { type: 'image/heic' });
+      mockFile.arrayBuffer = vi.fn(() => Promise.resolve(new ArrayBuffer(100)));
+      getImageHandleMock.mockImplementation((_ctx, itemId) => (
+        itemId === 1 ? { itemId: 1, constructor: { name: 'heif_image_handle' } } : { code: 1, subcode: 0, message: 'mock-error' }
+      ));
+      const { default: libheifFactory } = await import('../libheif-browser.js');
+      libheifFactory.mockClear();
+      const { processHeic, decodeHeifPreviewImage } = await import('../heic-processing.js');
+
+      await processHeic(mockFile);
+      await decodeHeifPreviewImage(mockFile);
+
+      expect(libheifFactory).toHaveBeenCalledTimes(2);
+    });
+
     it('loads libheif wasm from Cache Storage when offline fetch fails', async () => {
       const cachedWasm = new Uint8Array([1, 2, 3, 4]).buffer;
       global.fetch = vi.fn(() => Promise.reject(new TypeError('Load failed')));

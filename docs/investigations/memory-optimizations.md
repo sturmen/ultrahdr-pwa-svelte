@@ -74,7 +74,6 @@ Inspected `node_modules/libheif-js/libheif-wasm/libheif.wasm`:
 
 `src/lib/heif-hdr-processing.ts` at time of investigation:
 
-- Module cached globally: `let libheif: LibHeifModule | null = null`. First HIF triggers 1 GB commit; it persists for the lifetime of the worker.
 - `decodePrimaryToHdrIntent` calls `heif.heif_image_release(decoded.image)` only.
 - `primary.handle` (`heif_image_handle`) — never released via `heif_image_handle_release`.
 - `HeifDecoder` instance — `decoder.decode(...)` output (`images` array of handles) never freed.
@@ -89,9 +88,9 @@ libheif JS API surface includes all of: `heif_context_free`, `heif_image_handle_
 | # | Item | Status |
 |---|---|---|
 | 1 | Plug libheif handle leak | **Landed** (Round 4 below) |
-| 2 | Measure MobileSafari directly | Open — blocking follow-up |
+| 2 | Measure MobileSafari directly | **Simulator measured** — see "MobileSafari WASM reservation limits"; real device still open |
 | 3 | Shrink libheif decode working set (region decode) | Open |
-| 4 | Post-job module teardown (`libheif = null` between jobs) | Open |
+| 4 | Post-job module teardown (`libheif = null` between jobs) | **Landed** — fresh libheif instance per decode |
 | 5 | Emscripten rebuild (trim plugin registries) | Open (high effort) |
 | 6 | Round 3 plan revise — Candidate 1 replaced | Done — plan superseded by this doc |
 | 7 | Attribute +407 MB `extract-source-exif` run-2 delta | **Probes landed** (Round 5 below) — leak located; not inside extract-source-exif code |
@@ -557,6 +556,18 @@ post-resize delta < 20 MB.
 11. Round 7 landed: skip preview for HDR-intent HIF (Option A) + thumbnail-first HEIC decode (Option B). Run-2 peak 1389 → 551 MB; peak-delta +157 → +2.1 MB. Below MobileSafari crash budget.
 12. Round 8 landed (instrumentation only): 6 GMNet lifecycle probes + `gmnet-baseline-attribution` test. Attribution disproves "WebGPU session owns the baseline" hypothesis — session create + first run add ~0 MB. 542 MB baseline is pre-stage (startup + ORT module + WASM). ORT knob sweep shelved; Round 9 targets startup attribution.
 13. Round 8.5 landed (instrumentation only): 9 boot milestones + 11 main-thread preview/image-utils probes. Boot is ~38 MB; mount is the only non-trivial pre-upload alloc (+36 MB Svelte hydrate). The 500 MB "baseline" is **main-thread preview decode** on a 35.5 MP JPEG — jpegli decode (+364 MB) + canvas resize (+132 MB). Second pass (output preview) adds another 185 + 137 MB on top, peaking at 598 MB. Round 9 landing target: replace `loadImageData + resizeImageData` preview path with `createImageBitmap(..., { resizeWidth, resizeHeight })`.
+
+## MobileSafari WASM reservation limits
+
+Measured in MobileSafari on the iOS 27 simulator via Appium, clean Safari process per probe:
+
+- About 2.6 GB of committed WASM memory per WebContent process (26 live 100 MB memories, then `RangeError: Out of memory`), shared by the page and its workers.
+- Only three live `new WebAssembly.Memory({ initial: 256, maximum: 65536, shared: true })` (ONNX Runtime's threaded build) fit; the fourth throws. Ordinary memories also consume these large reservations while any are free, then fall back to bounds-checked memories that never throw for lack of reservations. Shared memories need a reservation.
+- Unreachable memories are collected only when a WASM allocation in the same VM fails; idle ticks do not collect them (WeakRef probe: 2 of 2 discarded 1 GB memories still alive). A failing `new WebAssembly.Memory({ initial: 65536 })` forces the collection (0 of 2 alive) and retains nothing. Reachable long-lived codec heaps are never reclaimed: libheif 161 MB after a HEIC, jpegtran 231 MB after a 24 MP rotation, and the libultrahdr encoder 1137 MB after one 12 MP HIF HDR intent.
+
+Failures reproduced before the fix: `no available backend found. ERR: [wasm] RangeError: Out of memory` (or `previous call to 'initWasm()' failed`) on the first generated gain map after HEIC or rotated-JPEG items. Cause: the WebGPU bundle and the separate `onnxruntime-web/wasm` bundle each needed a shared ORT memory, and codec heaps had already taken the reservations. Retained codec heaps also made later HIF items fail in `encode-ultrahdr` or abort inside libheif (`RuntimeError: Aborted()`). The abort stack embedded the libheif `data:` module URL, overflowing localStorage-persisted diagnostics with `QuotaExceededError`, which stalled the queue.
+
+Fix: one ORT WASM runtime per thread (WebGPU bundle serves `wasm`), reserved during runtime initialization before any codec runs; fresh libheif, jpegtran and libultrahdr instances per operation; a forced collection at the start of each pipeline (without it, a 44.7 MP HDR-intent JPEG after two HIF items failed in `encode-ultrahdr`; HEAD failed the same sequence at decode); telemetry stacks bounded with `data:` URLs elided; diagnostics persistence failures kept non-fatal (`diagnostics-persist-failed`).
 
 ## Prior rounds (landed)
 

@@ -253,6 +253,22 @@ describe('heif-hdr-processing.js', () => {
     expect(pixel.a).toBeCloseTo(1, 3);
   });
 
+  it('uses a fresh libheif instance per decode so a grown WASM heap is not retained', async () => {
+    const { processHeifHdr } = await import('../heif-hdr-processing.js');
+    const source = makeHdrNclxBuffer({ transfer: 16 });
+    const file = new File([source], 'test_hdr_no_gain_map.HIF', { type: 'image/heif' });
+    file.arrayBuffer = vi.fn(async () => source.buffer.slice(0));
+    for (let i = 0; i < 2; i += 1) {
+      decodeMock.mockReturnValueOnce([{ get_width: () => 1, get_height: () => 1, handle: { id: 1 } }]);
+      decodeMock.mockReturnValueOnce(makeInterleaved16BitRgba(1, 1, [[32768, 32768, 32768, 65535]]));
+    }
+
+    await processHeifHdr(file);
+    await processHeifHdr(file);
+
+    expect(mockHeifFactory).toHaveBeenCalledTimes(2);
+  });
+
   it('returns hdr-intent-heif contract with linear rgbaf16 payload for Rec.2020 HLG input', async () => {
     const { processHeifHdr } = await import('../heif-hdr-processing.js');
     const source = makeHdrNclxBuffer({ transfer: 18 });

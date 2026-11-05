@@ -106,8 +106,6 @@ type DecodedRgbaImageData = DecodedRasterImage;
 type GainMapImageData = PreservedHeifResult['gainMap'];
 type HeicProcessResult = DecodedRgbaImageData | HdrIntentHeifResult | PreservedHeifResult;
 
-let libheif: LibHeifModule | null = null;
-
 function normalizeLoaderErrorMessage(error: unknown): string {
     if (error instanceof Error && typeof error.message === 'string') {
         return error.message;
@@ -148,8 +146,9 @@ function buildLibheifAssetContext(
     };
 }
 
+// A fresh instance per decode: a cached one would keep its grown heap for the
+// thread's lifetime and starve later codecs (see heif-hdr-processing.ts).
 async function initLibHeif(): Promise<LibHeifModule> {
-    if (libheif) return libheif;
     console.log('[HEIC] Initializing libheif...');
     recordRuntimeAssetDiagnostics(globalThis, {
         type: 'libheif-loader-started',
@@ -169,7 +168,7 @@ async function initLibHeif(): Promise<LibHeifModule> {
             }),
         });
 
-        libheif = await libheifFactory({
+        const libheif = await libheifFactory({
             wasmBinary,
             // We don't need locateFile if we provide wasmBinary, but keeping it harmless.
             locateFile: (path) => {

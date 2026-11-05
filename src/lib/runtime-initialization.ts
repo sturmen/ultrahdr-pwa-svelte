@@ -310,6 +310,7 @@ async function runStep({
   userMessage,
   fn,
   timeoutMs = 0,
+  passedPayload = () => ({}),
 }) {
   const startedAtMs = nowMs(runtime);
   emitStepProgress(onProgress, stepId, 'running', runningNote, {
@@ -321,6 +322,7 @@ async function runStep({
     emitStepProgress(onProgress, stepId, 'passed', successNote || runningNote, {
       startedAtMs,
       durationMs,
+      ...passedPayload(result),
     });
     return result;
   } catch (cause) {
@@ -525,6 +527,16 @@ export async function initializeRuntime({
       if (!session || typeof session.init !== 'function' || typeof session.run !== 'function') {
         throw new Error('GMNet session factory returned an invalid session.');
       }
+      // Best effort: GMNet can still run on WebGPU/WebGL if the WASM runtime cannot be reserved.
+      let ortWasmRuntime = {};
+      if (typeof session.reserveWasmRuntime === 'function') {
+        try {
+          await session.reserveWasmRuntime();
+          ortWasmRuntime = { ortWasmRuntime: 'reserved', ortWasmRuntimeError: null };
+        } catch (error) {
+          ortWasmRuntime = { ortWasmRuntime: 'unavailable', ortWasmRuntimeError: String(error) };
+        }
+      }
       if (forcedExecutionProviders.length > 0) {
         try {
           for (const provider of forcedExecutionProviders) {
@@ -546,7 +558,9 @@ export async function initializeRuntime({
           });
         }
       }
+      return ortWasmRuntime;
     },
+    passedPayload: (ortWasmRuntime) => ortWasmRuntime,
   });
 
   requestedExecutionProviders = await runStep({

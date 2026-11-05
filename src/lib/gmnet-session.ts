@@ -1,3 +1,4 @@
+import { withMakeBetterJpegs, recordMakeBetterJpegsWarning } from './makebetterjpegs-runtime.ts';
 import * as ortWebGpu from 'onnxruntime-web/webgpu';
 import type { Env, InferenceSession, Tensor as OrtTensor } from 'onnxruntime-common';
 import { GMNET_MAX_LONG_EDGE, IMAGE_MAX_LONG_EDGE } from './constants.ts';
@@ -8,7 +9,8 @@ import {
     isWebKitRuntime as isWebKitDetectedRuntime,
     isWindowsRuntime as isWindowsDetectedRuntime,
 } from './runtime-detection.ts';
-import { resizeRasterImageSync } from './raster-image.ts';
+import { resizeRasterImage } from './raster-image.ts';
+import { ORT_RUNTIME_PROBE_MODEL } from './ort-runtime-probe-model.ts';
 import {
     createTiledInferenceBuffers,
     releaseTiledSourceImageIfComplete,
@@ -199,7 +201,6 @@ const PROBE_MIN_DYNAMIC_RANGE = 2;
 const PROBE_MIN_STD_DEV = 0.25;
 const PROBE_STATE_STORAGE_KEY = 'ultrahdr:probe-state:v1';
 let ortWebGlModulePromise: Promise<unknown> | null = null;
-let ortWasmModulePromise: Promise<unknown> | null = null;
 const configuredOrtModules = new WeakSet<object>();
 
 function appendAssetVersionQuery(url: string): string {
@@ -404,22 +405,13 @@ async function loadOrtWebGlModule(runtime: GmnetRuntime = globalThis): Promise<O
     return ortWebGlModule as OrtModuleLike;
 }
 
-async function loadOrtWasmModule(runtime: GmnetRuntime = globalThis): Promise<OrtModuleLike> {
-    if (!ortWasmModulePromise) {
-        ortWasmModulePromise = import('onnxruntime-web/wasm');
-    }
-    const ortWasmModule = await ortWasmModulePromise as OrtModuleLike;
-    configureOrtRuntime(ortWasmModule, runtime);
-    return ortWasmModule as OrtModuleLike;
-}
-
 async function resolveOrtModuleForProvider(provider: string, runtime: GmnetRuntime = globalThis): Promise<OrtModuleLike> {
     if (provider === GMNET_FALLBACK_EXECUTION_PROVIDER) {
         return loadOrtWebGlModule(runtime);
     }
-    if (provider === GMNET_WASM_EXECUTION_PROVIDER) {
-        return loadOrtWasmModule(runtime);
-    }
+    // The WebGPU bundle also registers the wasm backend. Reusing it keeps one ORT
+    // WASM heap per thread: JavaScriptCore can only reserve a few 4 GiB-max shared
+    // memories, so a second ORT copy fails with "RangeError: Out of memory".
     configureOrtRuntime(ortWebGpu, runtime);
     return ortWebGpu;
 }
@@ -1032,13 +1024,13 @@ function runWithTimeout<T>(promise: Promise<T>, timeoutMs: number, timeoutMessag
     });
 }
 
-function resizeImageData(imageData: ImageData, targetWidth: number, targetHeight: number): ImageData {
-    return resizeRasterImageSync(imageData, targetWidth, targetHeight);
+async function resizeImageData(imageData: ImageData, targetWidth: number, targetHeight: number): Promise<ImageData> {
+    return resizeRasterImage(imageData, targetWidth, targetHeight);
 }
 
-function resizeRgbaBuffer(rgba: Uint8ClampedArray, width: number, height: number, targetWidth: number, targetHeight: number): Uint8ClampedArray {
+async function resizeRgbaBuffer(rgba: Uint8ClampedArray, width: number, height: number, targetWidth: number, targetHeight: number): Promise<Uint8ClampedArray> {
     const sourceImageData = new ImageData(new Uint8ClampedArray(rgba), width, height);
-    const resized = resizeImageData(sourceImageData, targetWidth, targetHeight);
+    const resized = await resizeImageData(sourceImageData, targetWidth, targetHeight);
     return resized.data;
 }
 
@@ -1170,6 +1162,16 @@ export class GMNetInferenceSession {
             'capability-probe': [],
             'tile-step': [],
         };
+    }
+
+    // Instantiates the shared ORT WASM runtime before codecs claim JavaScriptCore's
+    // few large-memory reservations; it then lives for the rest of the thread.
+    async reserveWasmRuntime(): Promise<void> {
+        configureOrtRuntime(ortWebGpu, this.runtime);
+        const probe = await ortWebGpu.InferenceSession.create(ORT_RUNTIME_PROBE_MODEL, {
+            executionProviders: [GMNET_WASM_EXECUTION_PROVIDER],
+        });
+        await probe.release();
     }
 
     private getEventListeners<E extends GmnetEventName>(event: E): GmnetEventCallback<E>[] {
@@ -1945,7 +1947,7 @@ export class GMNetInferenceSession {
         if (activeProvider === GMNET_FALLBACK_EXECUTION_PROVIDER) {
             const fixedLongEdge = DEFAULT_PROBE_MIN_LONG_EDGE;
             if (probeMode || sourceWidth !== fixedLongEdge || sourceHeight !== fixedLongEdge) {
-                inferenceImageData = resizeImageData(
+                inferenceImageData = await resizeImageData(
                     imageData,
                     fixedLongEdge,
                     fixedLongEdge,
@@ -1962,7 +1964,7 @@ export class GMNetInferenceSession {
             if (constrainedDims.changed) {
                 inferenceWidth = constrainedDims.width;
                 inferenceHeight = constrainedDims.height;
-                inferenceImageData = resizeImageData(
+                inferenceImageData = await resizeImageData(
                     imageData,
                     inferenceWidth,
                     inferenceHeight,
@@ -1971,14 +1973,14 @@ export class GMNetInferenceSession {
         }
 
         const globalTensor = await this.preprocessGlobal(imageData);
-        const localTensor = this.preprocessLocal(inferenceImageData, inferenceWidth, inferenceHeight);
+        const localTensor = await this.preprocessLocal(inferenceImageData, inferenceWidth, inferenceHeight);
         const results = await this.session!.run({
             local_input: localTensor,
             global_input: globalTensor
         });
         const outputTensor = results.gain_map!;
         const modelOutputDimensions = resolveOutputDimensions(outputTensor, inferenceWidth, inferenceHeight);
-        let inferenceOutput = this.postprocess(
+        let inferenceOutput = await this.postprocess(
             outputTensor,
             modelOutputDimensions.width,
             modelOutputDimensions.height
@@ -1987,7 +1989,7 @@ export class GMNetInferenceSession {
             modelOutputDimensions.width !== inferenceWidth ||
             modelOutputDimensions.height !== inferenceHeight
         ) {
-            inferenceOutput = resizeRgbaBuffer(
+            inferenceOutput = await resizeRgbaBuffer(
                 inferenceOutput,
                 modelOutputDimensions.width,
                 modelOutputDimensions.height,
@@ -1996,7 +1998,7 @@ export class GMNetInferenceSession {
             );
         }
         if (inferenceWidth !== sourceWidth || inferenceHeight !== sourceHeight) {
-            inferenceOutput = resizeRgbaBuffer(
+            inferenceOutput = await resizeRgbaBuffer(
                 inferenceOutput,
                 inferenceWidth,
                 inferenceHeight,
@@ -2104,24 +2106,9 @@ export class GMNetInferenceSession {
         }
     }
 
-    preprocessLocal(imageData: ImageData, width: number, height: number): TensorLike {
-        // Convert RGBA URL to CHW Float32 [0,1]
-        // Input: width * height * 4
-        // Output: 1 * 3 * height * width
-        const float32Data = new Float32Array(3 * width * height);
-
-        // Loop is slow in JS? 
-        // Basic implementation:
-        for (let i = 0; i < width * height; i++) {
-            const r = imageData.data[i * 4] / 255.0;
-            const g = imageData.data[i * 4 + 1] / 255.0;
-            const b = imageData.data[i * 4 + 2] / 255.0;
-
-            // CHW
-            float32Data[i] = r; // R
-            float32Data[width * height + i] = g; // G
-            float32Data[2 * width * height + i] = b; // B
-        }
+    async preprocessLocal(imageData: ImageData, width: number, height: number): Promise<TensorLike> {
+        const float32Data = await withMakeBetterJpegs('prepare-gmnet-input', engine =>
+            engine.prepare_gmnet_input(new Uint8Array(imageData.data.buffer, imageData.data.byteOffset, imageData.data.byteLength), width, height));
 
         const ortModule = this.activeOrtModule || ortWebGpu;
         return new ortModule.Tensor('float32', float32Data, [1, 3, height, width]);
@@ -2130,37 +2117,26 @@ export class GMNetInferenceSession {
     async preprocessGlobal(imageData: ImageData): Promise<TensorLike> {
         // Resize to 256x256
         const targetSize = 256;
-        const resizedData = resizeImageData(imageData, targetSize, targetSize);
+        const resizedData = await resizeImageData(imageData, targetSize, targetSize);
         return this.preprocessLocal(resizedData, targetSize, targetSize);
     }
 
-    postprocess(tensor: TensorLike, width: number, height: number): Uint8ClampedArray {
-        // Tensor is 1 x 1 x H x W (Float32)
-        // Convert to Uint8Array [0, 255]
-        // returned as single channel? 
-        // generateGainMapData in processing.js usually returns RGBA data or just the gain map pixels.
-        // I need to check processing.js to see what it returns.
-
+    async postprocess(tensor: TensorLike, width: number, height: number): Promise<Uint8ClampedArray> {
         const data = tensor.data ?? new Float32Array(0);
-        const length = data.length; // H * W
         const expectedLength = width * height;
-        if (length !== expectedLength) {
-            throw new Error(`GMNet output shape mismatch: expected ${expectedLength}, got ${length}`);
-        }
-        const output = new Uint8ClampedArray(length * 4);
-
-        for (let i = 0; i < length; i++) {
-            const val = Number(data[i] ?? 0);
-            // Clip 0-1
-            const clipped = Math.max(0, Math.min(1, val));
-            const encoded = Math.floor(clipped * 255);
-            const idx = i * 4;
-            output[idx] = encoded;
-            output[idx + 1] = encoded;
-            output[idx + 2] = encoded;
-            output[idx + 3] = 255;
-        }
-
-        return output;
+        return withMakeBetterJpegs('quantize-gain-map', engine => {
+            if (data.length !== expectedLength) {
+                throw new Error(`GMNet output shape mismatch: expected ${expectedLength}, got ${data.length}`);
+            }
+            const raster = engine.quantize_gain_map(Float32Array.from(data, Number), width, height,
+                (code: string, message: string) => recordMakeBetterJpegsWarning('quantize-gain-map', code, message));
+            try {
+                const pixels = raster.rgba();
+                return new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.byteLength);
+            } finally {
+                raster.free();
+            }
+        });
     }
+
 }
