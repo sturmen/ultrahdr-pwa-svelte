@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
@@ -15,16 +15,17 @@ if (!bindgenVersion) throw new Error('makebetterjpegs Cargo.lock has no wasm-bin
 const bindgen = process.env.WASM_BINDGEN || resolve(
   dependency, `target/wasm-smoke/wasm-bindgen-cli-${bindgenVersion}/bin/wasm-bindgen`,
 );
+const localWasiSdk = resolve(dependency, 'target/toolchains/wasi-sdk');
 
 mkdirSync(staged, { recursive: true });
 mkdirSync(output, { recursive: true });
-for (const name of ['Cargo.toml', 'Cargo.lock', 'build.rs', 'src']) {
+for (const name of ['Cargo.toml', 'Cargo.lock', 'README.md', 'build.rs', 'plugins', 'src', 'third_party']) {
   cpSync(resolve(dependency, name), resolve(staged, name), { recursive: true });
 }
 const library = readFileSync(resolve(staged, 'src/lib.rs'), 'utf8');
 writeFileSync(resolve(staged, 'src/lib.rs'), `${library}\n#[cfg(target_arch = "wasm32")]\nmod pwa;\n`);
 cpSync(resolve(root, 'engine/bindings.rs'), resolve(staged, 'src/pwa.rs'));
-// Preserve progressive scans and expose parsed metadata without synthesized defaults.
+// Expose parsed metadata without upstream's synthesized compatibility defaults.
 execFileSync('patch', ['--batch', '--forward', '-p1', '-i', resolve(root, 'engine/compatibility.patch')], {
   cwd: staged, stdio: 'inherit',
 });
@@ -35,7 +36,14 @@ execFileSync('cargo', [
   '--target-dir', target,
 ], {
   stdio: 'inherit',
-  env: { ...process.env, CARGO_PROFILE_RELEASE_OPT_LEVEL: 's', CARGO_PROFILE_RELEASE_LTO: 'true' },
+  env: {
+    ...process.env,
+    CARGO_PROFILE_RELEASE_OPT_LEVEL: 's',
+    CARGO_PROFILE_RELEASE_LTO: 'true',
+    ULTRAHDR_SRC_DIR: resolve(staged, 'third_party/libultrahdr'),
+    ULTRAHDR_JPEG_SRC_DIR: resolve(staged, 'third_party/libjpeg-turbo'),
+    ...(process.env.WASI_SDK_PATH || !existsSync(localWasiSdk) ? {} : { WASI_SDK_PATH: localWasiSdk }),
+  },
 });
 execFileSync(bindgen, [
   resolve(target, 'wasm32-unknown-unknown/release/makebetterjpegs.wasm'),

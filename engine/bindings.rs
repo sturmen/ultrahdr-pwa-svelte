@@ -1,6 +1,8 @@
 //! Browser bindings for the dependency's codec operations. Conversion policy
 //! stays in the host; JPEG/container algorithms stay in makebetterjpegs.
 use js_sys::{Function, Uint8Array};
+use image::ImageDecoder;
+use jpeg_encoder::{Encoder, ImageBuffer, JpegColorType};
 use wasm_bindgen::prelude::*;
 
 #[derive(serde::Deserialize)]
@@ -20,6 +22,42 @@ fn error(message: impl std::fmt::Display) -> JsValue {
     js_sys::Error::new(&message.to_string()).into()
 }
 
+struct CallbackRows {
+    rows: Vec<Uint8Array>,
+    width: u16,
+    height: u16,
+    grayscale: bool,
+}
+
+impl ImageBuffer for CallbackRows {
+    fn get_jpeg_color_type(&self) -> JpegColorType {
+        if self.grayscale { JpegColorType::Luma } else { JpegColorType::Ycbcr }
+    }
+
+    fn width(&self) -> u16 { self.width }
+    fn height(&self) -> u16 { self.height }
+
+    fn fill_buffers(&self, y: u16, buffers: &mut [Vec<u8>; 4]) {
+        let row_bytes = usize::from(self.width) * 4;
+        let rows_per_chunk = 16usize;
+        let chunk = &self.rows[usize::from(y) / rows_per_chunk];
+        let row_offset = (usize::from(y) % rows_per_chunk) * row_bytes;
+        let bytes = chunk.subarray(row_offset as u32, (row_offset + row_bytes) as u32);
+        let mut rgba = vec![0; row_bytes];
+        bytes.copy_to(&mut rgba);
+        for pixel in rgba.chunks_exact(4) {
+            if self.grayscale {
+                buffers[0].push(pixel[0]);
+            } else {
+                let (luma, cb, cr) = jpeg_encoder::rgb_to_ycbcr(pixel[0], pixel[1], pixel[2]);
+                buffers[0].push(luma);
+                buffers[1].push(cb);
+                buffers[2].push(cr);
+            }
+        }
+    }
+}
+
 #[wasm_bindgen]
 pub async fn encode_jpeg(
     width: u32,
@@ -29,41 +67,29 @@ pub async fn encode_jpeg(
     read_rows: &Function,
     icc: Option<Vec<u8>>,
 ) -> Result<Vec<u8>, JsValue> {
-    use zenjpeg::encoder::{ChromaSubsampling, EncoderConfig, PixelLayout};
     if width == 0 || height == 0 || width > 65535 || height > 65535 {
         return Err(error("JPEG dimensions must be between 1 and 65535"));
     }
-    let config = if grayscale {
-        EncoderConfig::grayscale(quality.clamp(1, 100) as i32)
-    } else {
-        EncoderConfig::ycbcr(quality.clamp(1, 100) as i32,
-            if quality >= 90 { ChromaSubsampling::None } else { ChromaSubsampling::Quarter })
-    }.progressive(false).huffman(false);
-    let mut request = config.request();
-    if let Some(icc) = icc.filter(|bytes| !bytes.is_empty()) {
-        request = request.icc_profile_owned(icc);
-    }
-    let mut encoder = request
-        .encode_from_bytes(width, height, if grayscale { PixelLayout::Gray8Srgb } else { PixelLayout::Rgba8Srgb })
-        .map_err(error)?;
-    let stride = width as usize * 4;
-    let mut rows = vec![0u8; stride * 16.min(height as usize)];
-    let output = Uint8Array::new_with_length(rows.len() as u32);
+    let row_bytes = (width as usize).checked_mul(4).ok_or_else(|| error("JPEG row size overflow"))?;
+    let mut rows = Vec::with_capacity((height as usize).div_ceil(16));
     for y in (0..height).step_by(16) {
-        let length = stride * (height - y).min(16) as usize;
+        let length = row_bytes * (height - y).min(16) as usize;
         // JS owns the staging buffer so a yielding producer never holds a
         // borrowed WASM view that memory growth could detach.
+        let output = Uint8Array::new_with_length(length as u32);
         let view = output.subarray(0, length as u32);
         let pending = read_rows.call2(&JsValue::NULL, &JsValue::from(y), &view)?;
         wasm_bindgen_futures::JsFuture::from(js_sys::Promise::resolve(&pending)).await?;
-        view.copy_to(&mut rows[..length]);
-        let encoded_length = if grayscale {
-            for pixel in 0..length / 4 { rows[pixel] = rows[pixel * 4]; }
-            length / 4
-        } else { length };
-        encoder.push_packed(&rows[..encoded_length], crate::CancelToken::default()).map_err(error)?;
+        rows.push(output);
     }
-    encoder.finish().map_err(error)
+    let callback_rows = CallbackRows { rows, width: width as u16, height: height as u16, grayscale };
+    let mut jpeg = Vec::new();
+    Encoder::new(&mut jpeg, quality.clamp(1, 100))
+        .encode_image(callback_rows).map_err(error)?;
+    if let Some(icc) = icc.filter(|bytes| !bytes.is_empty()) {
+        jpeg = crate::exif::insert_icc_profile_owned(jpeg, &icc);
+    }
+    Ok(jpeg)
 }
 
 #[wasm_bindgen]
@@ -71,30 +97,51 @@ pub struct Raster {
     pub width: u32,
     pub height: u32,
     pixels: Vec<u8>,
+    channels: u8,
 }
 
 #[wasm_bindgen]
 impl Raster {
-    pub fn rgba(&self) -> Uint8Array { Uint8Array::from(self.pixels.as_slice()) }
+    pub fn rgba(&self) -> Uint8Array {
+        if self.channels == 4 { return Uint8Array::from(self.pixels.as_slice()); }
+        let output = Uint8Array::new_with_length((self.width * self.height * 4) as u32);
+        let source_row_bytes = self.width as usize * usize::from(self.channels);
+        let mut row_rgba = Vec::with_capacity(self.width as usize * 4);
+        for row_index in 0..self.height as usize {
+            row_rgba.clear();
+            for pixel in self.pixels[row_index * source_row_bytes..(row_index + 1) * source_row_bytes]
+                .chunks_exact(usize::from(self.channels))
+            {
+                let (red, green, blue) = if self.channels == 1 {
+                    (pixel[0], pixel[0], pixel[0])
+                } else {
+                    (pixel[0], pixel[1], pixel[2])
+                };
+                row_rgba.extend_from_slice(&[red, green, blue, 255]);
+            }
+            let row = Uint8Array::from(row_rgba.as_slice());
+            output.set(row.as_ref(), (row_index * self.width as usize * 4) as u32);
+        }
+        output
+    }
 }
 
 #[wasm_bindgen]
 pub fn decode_raster(input: &[u8]) -> Result<Raster, JsValue> {
     if input.starts_with(&[0xff, 0xd8]) {
-        let decoder = zenjpeg::decoder::Decoder::new().max_pixels(0);
-        let dimensions = decoder.read_info(input).map_err(error)?.dimensions;
-        let (width, height) = (dimensions.width, dimensions.height);
-        let length = (width as usize).checked_mul(height as usize)
-            .and_then(|pixels| pixels.checked_mul(4)).ok_or_else(|| error("Image is too large"))?;
-        let mut pixels = Vec::with_capacity(length);
-        decoder.decode_rows(input, zenjpeg::decoder::PixelFormat::Rgba, |row| {
-            pixels.extend_from_slice(row.as_bytes());
-            Ok(())
-        }, crate::CancelToken::default()).map_err(error)?;
-        return Ok(Raster { width, height, pixels });
+        let decoder = image::codecs::jpeg::JpegDecoder::new(std::io::Cursor::new(input)).map_err(error)?;
+        let (width, height) = decoder.dimensions();
+        let pixel_count = (width as usize).checked_mul(height as usize)
+            .ok_or_else(|| error("Image is too large"))?;
+        let channels = usize::from(decoder.color_type().channel_count());
+        let source_length = pixel_count.checked_mul(channels).ok_or_else(|| error("Image is too large"))?;
+        let mut pixels = vec![0; source_length];
+        decoder.read_image(&mut pixels).map_err(error)?;
+        if !matches!(channels, 1 | 3 | 4) { return Err(error("Unsupported JPEG color type")); }
+        return Ok(Raster { width, height, pixels, channels: channels as u8 });
     }
     let image = image::load_from_memory(input).map_err(error)?.into_rgba8();
-    Ok(Raster { width: image.width(), height: image.height(), pixels: image.into_raw() })
+    Ok(Raster { width: image.width(), height: image.height(), pixels: image.into_raw(), channels: 4 })
 }
 
 #[wasm_bindgen]
@@ -109,26 +156,44 @@ impl UltraHdrComponents {
     pub fn base_jpeg(&self) -> Uint8Array { Uint8Array::from(self.decoded.primary_jpeg.as_slice()) }
     pub fn gain_map_jpeg(&self) -> Uint8Array { Uint8Array::from(self.decoded.gain_map_jpeg.as_slice()) }
     pub fn metadata(&self) -> String {
-        crate::engine::gain_map_metadata_to_json(&self.decoded.metadata).to_string()
+        let mut metadata = self.decoded.metadata.clone();
+        if (metadata.alternate_hdr_headroom - metadata.base_hdr_headroom).abs()
+            <= 2.0 * f64::from(f32::EPSILON)
+        {
+            metadata.alternate_hdr_headroom = metadata.base_hdr_headroom;
+        }
+        crate::engine::gain_map_metadata_to_json(&metadata).to_string()
     }
 }
 
 #[wasm_bindgen]
 pub fn is_ultrahdr(input: &[u8]) -> bool {
     matches!(crate::uhdr::decode(input), Ok(Some(_)))
+        || crate::uhdr::has_gain_map_metadata_marker(input)
+        || (input.windows(4).any(|window| window == b"MPF\0")
+            && input.windows(2).filter(|window| *window == [0xff, 0xd8]).count() >= 2)
 }
 
 #[wasm_bindgen]
 pub fn extract_ultrahdr(input: &[u8]) -> Result<UltraHdrComponents, JsValue> {
     let mut decoded = crate::uhdr::decode(input).map_err(error)?
-        .ok_or_else(|| error("JPEG has no interpretable gain map"))?;
-    if decoded.metadata.gain_map_max.iter().all(|value| *value == 0.0)
-        && decoded.metadata.alternate_hdr_headroom <= decoded.metadata.base_hdr_headroom {
-        decoded.metadata = crate::uhdr::compatibility_gain_map_metadata(input)
-            .ok_or_else(|| error("Invalid gain-map metadata in source image"))?;
+        .ok_or_else(|| error("JPEG has no interpretable gain-map metadata"))?;
+    if let Some(metadata) = crate::uhdr::metadata_from_xmp(input) {
+        decoded.metadata = metadata;
+    } else if is_synthesized_compatibility_metadata(&decoded.metadata) {
+        return Err(error("Invalid gain-map metadata in source image"));
     }
-    decoded.metadata.validate().map_err(error)?;
     Ok(UltraHdrComponents { width: decoded.width, height: decoded.height, decoded })
+}
+
+fn is_synthesized_compatibility_metadata(metadata: &crate::uhdr::GainMapMetadata) -> bool {
+    metadata.gain_map_max == [2.0; 3]
+        && metadata.gain_map_min == [0.0; 3]
+        && metadata.gamma == [1.0; 3]
+        && metadata.base_offset == [1.0 / 64.0; 3]
+        && metadata.alternate_offset == [1.0 / 64.0; 3]
+        && metadata.base_hdr_headroom == 0.0
+        && metadata.alternate_hdr_headroom == 2.0
 }
 
 #[wasm_bindgen]
@@ -139,29 +204,44 @@ pub fn assemble_ultrahdr(
     exif: Option<Vec<u8>>,
 ) -> Result<Vec<u8>, JsValue> {
     let input: Metadata = serde_json::from_str(metadata_json).map_err(error)?;
-    let mut metadata = zenjpeg::ultrahdr::GainMapMetadata::new();
-    metadata.gain_map_min = input.gain_map_min;
-    metadata.gain_map_max = input.gain_map_max;
-    metadata.gamma = input.gamma;
-    metadata.base_offset = input.base_offset;
-    metadata.alternate_offset = input.alternate_offset;
-    metadata.base_hdr_headroom = input.base_hdr_headroom;
-    metadata.alternate_hdr_headroom = input.alternate_hdr_headroom;
-    metadata.use_base_color_space = input.use_base_color_space;
-    metadata.backward_direction = input.backward_direction;
-    metadata.validate().map_err(error)?;
-    let source = crate::engine::SourceMetadata {
-        icc: crate::exif::extract_icc_profile_payload(base),
-        ..Default::default()
+    let metadata = crate::uhdr::GainMapMetadata {
+        gain_map_min: input.gain_map_min,
+        gain_map_max: input.gain_map_max,
+        gamma: input.gamma,
+        base_offset: input.base_offset,
+        alternate_offset: input.alternate_offset,
+        base_hdr_headroom: input.base_hdr_headroom,
+        alternate_hdr_headroom: input.alternate_hdr_headroom,
+        use_base_color_space: input.use_base_color_space,
+        backward_direction: input.backward_direction,
     };
-    let mut output = crate::engine::assemble_ultrahdr_jpeg_lossless(base, gain_map, &metadata, &source, false)
-        .map_err(error)?;
+    let icc = crate::exif::extract_icc_profile_payload(base);
+    let mut base = crate::exif::strip_non_image_metadata_segments_owned(base.to_vec());
+    let gain_map = crate::exif::strip_non_image_metadata_segments_owned(gain_map.to_vec());
+    if let Some(icc) = icc {
+        base = crate::exif::insert_icc_profile_owned(base, &icc);
+    }
     if let Some(exif) = exif.filter(|bytes| !bytes.is_empty() && bytes.len() + 2 <= 65535) {
         let normalized = crate::exif::normalize_exif_orientation_to_1(&exif);
-        output = crate::exif::insert_exif_payload(&output, &normalized);
-        crate::uhdr::patch_mpf_primary_size(&mut output);
+        base = crate::exif::insert_exif_payload_owned(base, &normalized);
     }
-    Ok(output)
+    let encode_metadata = if metadata.alternate_hdr_headroom <= metadata.base_hdr_headroom {
+        let linear_min = 2.0_f64.powf(metadata.base_hdr_headroom)
+            .max(f64::from(f32::MIN_POSITIVE)) as f32;
+        let linear_next = f32::from_bits(linear_min.to_bits().saturating_add(1));
+        crate::uhdr::GainMapMetadata {
+            alternate_hdr_headroom: f64::from(linear_next).log2(),
+            ..metadata
+        }
+    } else {
+        metadata
+    };
+    crate::uhdr::encode_compressed_gain_map(
+        &base,
+        &gain_map,
+        &encode_metadata,
+        crate::uhdr::ColorGamut::Bt709,
+    ).map_err(|cause| error(format!("Invalid gain-map metadata: {cause}")))
 }
 
 #[wasm_bindgen]
@@ -179,7 +259,7 @@ pub fn transform_raster(
         image.resize_exact(target_width, target_height, image::imageops::FilterType::Triangle)
     };
     let output = crate::processing::apply_rotation(resized, rotation).map_err(error)?.into_rgba8();
-    Ok(Raster { width: output.width(), height: output.height(), pixels: output.into_raw() })
+    Ok(Raster { width: output.width(), height: output.height(), pixels: output.into_raw(), channels: 4 })
 }
 
 #[wasm_bindgen]
@@ -223,5 +303,5 @@ pub fn quantize_gain_map(values: &[f32], width: u32, height: u32, on_warning: &F
     let image = image::GrayImage::from_raw(width, height, luma)
         .ok_or_else(|| error("Gain map does not match dimensions"))?;
     let pixels = image::DynamicImage::ImageLuma8(image).into_rgba8().into_raw();
-    Ok(Raster { width, height, pixels })
+    Ok(Raster { width, height, pixels, channels: 4 })
 }

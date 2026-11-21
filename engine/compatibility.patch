@@ -1,19 +1,5 @@
---- a/src/engine.rs
-+++ b/src/engine.rs
-@@ -2348,7 +2348,10 @@
-                     pos += 1;
-                 }
-             }
--            pixel_data = primary_jpeg[sos_start..pos].to_vec();
-+            let primary_end = ultrahdr_rs::container::primary_bounds(primary_jpeg)
-+                .ok_or_else(|| ProcessingError::Encode("primary JPEG has no EOI".into()))?
-+                .end;
-+            pixel_data = primary_jpeg[sos_start..primary_end].to_vec();
-             break;
-         } else if marker == 0xd9 {
-             break;
 --- a/src/uhdr.rs
 +++ b/src/uhdr.rs
-@@ -373,1 +373,1 @@
--fn compatibility_gain_map_metadata(bytes: &[u8]) -> Option<GainMapMetadata> {
-+pub(crate) fn compatibility_gain_map_metadata(bytes: &[u8]) -> Option<GainMapMetadata> {
+@@ -432,1 +432,1 @@
+-fn metadata_from_xmp(bytes: &[u8]) -> Option<GainMapMetadata> {
++pub(crate) fn metadata_from_xmp(bytes: &[u8]) -> Option<GainMapMetadata> {

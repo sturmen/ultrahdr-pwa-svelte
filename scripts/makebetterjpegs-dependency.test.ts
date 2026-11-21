@@ -9,6 +9,12 @@ describe('makebetterjpegs local dependency', () => {
     expect(packageJson.scripts.build).toMatch(/^npm run build:engine && npm run build:app-version/);
   });
 
+  it('stages path dependencies required by the upstream Cargo workspace', () => {
+    const buildScript = fs.readFileSync('scripts/build-makebetterjpegs.ts', 'utf8');
+    expect(buildScript).toMatch(/'third_party'/);
+    expect(buildScript).toMatch(/ULTRAHDR_SRC_DIR/);
+  });
+
   it('has real offline bundle artifacts with source provenance', () => {
     expect(fs.statSync(MAKEBETTERJPEGS_SCRIPT_ASSET.sourcePath).size).toBeGreaterThan(100);
     expect(fs.readFileSync(MAKEBETTERJPEGS_WASM_ASSET.sourcePath).subarray(0, 4)).toEqual(Buffer.from([0, 97, 115, 109]));
