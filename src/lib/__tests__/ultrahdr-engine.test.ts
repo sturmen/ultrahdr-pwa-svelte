@@ -6,6 +6,26 @@ import { buildGainMapMetadata } from '../gain-map-metadata.ts';
 
 const digest = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
+/** Reads [width, height] from the first SOF segment of a well-formed JPEG. */
+const jpegSize = (jpeg: Uint8Array): [number, number] => {
+  for (let i = 2; i + 9 < jpeg.length; i += 2 + (jpeg[i + 2] << 8 | jpeg[i + 3])) {
+    const marker = jpeg[i + 1];
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      return [jpeg[i + 7] << 8 | jpeg[i + 8], jpeg[i + 5] << 8 | jpeg[i + 6]];
+    }
+  }
+  throw new Error('JPEG has no SOF segment');
+};
+
+// MPF lists a 1620x1080 full-HD thumbnail (MPImage2) before the hdrgm-tagged
+// 3008x2006 gain map (MPImage3); EXIF orientation 6/8 rotates both on output.
+// Headroom is each MPImage3's hdrgm:HDRCapacityMax (log2).
+const SIGMA_FIXTURES = [
+  ['fixtures/test_sigma_bf_with_gain_map.JPG', [3008, 2006], 1.82854],
+  ['fixtures/test_sigma_bf_with_gain_map_90cw.JPG', [2006, 3008], 1.96198],
+  ['fixtures/test_sigma_bf_with_gain_map_270cw.JPG', [2006, 3008], 1.79157],
+] as const;
+
 describe('Ultra HDR dependency adapter', () => {
   beforeEach(() => {
     vi.resetModules();
@@ -92,6 +112,24 @@ describe('Ultra HDR dependency adapter', () => {
     expect(result.baseDimensions).toEqual({ width: 32, height: 16 });
     expect(result.gainMapJpegBytes.length).toBeGreaterThan(0);
   });
+
+  it.each(SIGMA_FIXTURES)('extracts the hdrgm-tagged MPF gain map, not the thumbnail, from %s', async (path, _, headroom) => {
+    const { extractUltraHdr } = await import('../makebetterjpegs-codecs.ts');
+    const result = await extractUltraHdr(readFileSync(path));
+    expect(result.baseDimensions).toEqual({ width: 6016, height: 4012 });
+    expect(jpegSize(result.gainMapJpegBytes)).toEqual([3008, 2006]);
+    expect(Math.log2(result.gainMapMetadata.hdrCapacityMax)).toBeCloseTo(headroom, 4);
+  });
+
+  it.each(SIGMA_FIXTURES)('keeps the real gain map when preserving %s', async (path, outputGainMapSize, headroom) => {
+    const { processImage } = await import('../processing-core.ts');
+    const input = new File([readFileSync(path)], 'sigma.jpg', { type: 'image/jpeg' });
+    const output = await processImage(input, { stripExif: true });
+    const { extractUltraHdr } = await import('../makebetterjpegs-codecs.ts');
+    const result = await extractUltraHdr(new Uint8Array(await output.arrayBuffer()));
+    expect(jpegSize(result.gainMapJpegBytes)).toEqual(outputGainMapSize);
+    expect(Math.log2(result.gainMapMetadata.hdrCapacityMax)).toBeCloseTo(headroom, 4);
+  }, 60000);
 
   it('preserves a real Ultra HDR file through the complete pipeline using only the shared engine', async () => {
     const { processImage } = await import('../processing-core.ts');

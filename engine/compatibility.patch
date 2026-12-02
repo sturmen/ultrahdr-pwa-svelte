@@ -1,5 +1,8 @@
 --- a/src/uhdr.rs
 +++ b/src/uhdr.rs
+@@ -360,1 +360,1 @@
+-fn jpeg_image_ranges(bytes: &[u8]) -> Vec<(usize, usize)> {
++pub(crate) fn jpeg_image_ranges(bytes: &[u8]) -> Vec<(usize, usize)> {
 @@ -432,1 +432,1 @@
 -fn metadata_from_xmp(bytes: &[u8]) -> Option<GainMapMetadata> {
 +pub(crate) fn metadata_from_xmp(bytes: &[u8]) -> Option<GainMapMetadata> {

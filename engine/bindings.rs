@@ -178,6 +178,16 @@ pub fn is_ultrahdr(input: &[u8]) -> bool {
 pub fn extract_ultrahdr(input: &[u8]) -> Result<UltraHdrComponents, JsValue> {
     let mut decoded = crate::uhdr::decode(input).map_err(error)?
         .ok_or_else(|| error("JPEG has no interpretable gain-map metadata"))?;
+    // MPF may list other secondaries before the gain map (Sigma BF writes a full-HD
+    // thumbnail as image 2), so prefer the first secondary carrying its own hdrgm or
+    // ISO 21496-1 marker. Untagged legacy gain maps keep what upstream extracted.
+    if !crate::uhdr::has_gain_map_metadata_marker(&decoded.gain_map_jpeg) {
+        if let Some(&(start, end)) = crate::uhdr::jpeg_image_ranges(input).iter().skip(1)
+            .find(|&&(start, end)| crate::uhdr::has_gain_map_metadata_marker(&input[start..end]))
+        {
+            decoded.gain_map_jpeg = input[start..end].to_vec();
+        }
+    }
     if let Some(metadata) = crate::uhdr::metadata_from_xmp(input) {
         decoded.metadata = metadata;
     } else if is_synthesized_compatibility_metadata(&decoded.metadata) {
