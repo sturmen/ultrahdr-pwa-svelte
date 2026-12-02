@@ -20,6 +20,7 @@ import {
     setImageUtilsProbeSink,
     isMonochromeGainMapImageData,
     toMonochromeGainMapImageData,
+    decodedRasterToImageData,
     isSingleChannelGainMapMetadata,
     toSingleChannelGainMapMetadata
 } from './image-utils.js';
@@ -127,33 +128,6 @@ function isDecodedRasterInput(input: unknown): input is DecodedRasterImage {
         && 'strideBytes' in input
         && 'pixelFormat' in input
         && input.pixelFormat === 'rgba8';
-}
-
-function decodedRasterToImageData(input: DecodedRasterImage): ImageData {
-    const rowBytes = input.width * 4;
-    const expectedBytes = rowBytes * input.height;
-    const strideBytes = Number.isFinite(input.strideBytes) && input.strideBytes > 0
-        ? input.strideBytes
-        : rowBytes;
-    const source = input.data instanceof Uint8ClampedArray
-        ? input.data
-        : new Uint8ClampedArray(input.data);
-
-    if (source.byteLength === expectedBytes) {
-        return new ImageData(source, input.width, input.height);
-    }
-
-    if (strideBytes >= rowBytes && source.byteLength >= strideBytes * input.height) {
-        const compacted = new Uint8ClampedArray(expectedBytes);
-        for (let row = 0; row < input.height; row += 1) {
-            const sourceStart = row * strideBytes;
-            const sourceEnd = sourceStart + rowBytes;
-            compacted.set(source.subarray(sourceStart, sourceEnd), row * rowBytes);
-        }
-        return new ImageData(compacted, input.width, input.height);
-    }
-
-    return new ImageData(source, input.width, input.height);
 }
 
 function buildDecodedRasterWrapPayload(

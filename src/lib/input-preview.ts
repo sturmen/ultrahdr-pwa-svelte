@@ -1,4 +1,5 @@
 import {
+  decodedRasterToImageData,
   imageDataToJpegBlob,
   loadImageData,
   resizeImageData,
@@ -84,8 +85,8 @@ async function createTiffPreview(file: File): Promise<Blob> {
 
 async function createHeifPreview(file: File): Promise<Blob> {
   const { decodeHeifPreviewImage } = await import('./heic-processing.js');
-  const imageData: DecodedRasterImage = await decodeHeifPreviewImage(file);
-  return createJpegPreviewBlob(imageData);
+  const decoded: DecodedRasterImage = await decodeHeifPreviewImage(file);
+  return createJpegPreviewBlob(decodedRasterToImageData(decoded));
 }
 
 export async function createInputPreviewTask(file: File): Promise<InputPreviewTask | null> {

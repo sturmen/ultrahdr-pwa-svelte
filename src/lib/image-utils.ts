@@ -2,6 +2,7 @@ import type { GainMapMetadata } from './gain-map-metadata.js';
 import { extractExifOrientation, extractExifPayloadFromJpeg } from './exif-utils.js';
 import { decodeJpegli, encodeJpegli } from './jpegli-decoder.js';
 import { decodeRasterBuffer, resizeRasterImage, rotateRasterImage } from './raster-image.ts';
+import type { DecodedRasterImage } from './processing-types.ts';
 
 export type ImageDataLike = ImageData | {
     width: number;
@@ -212,6 +213,33 @@ export function readBlobAsDataURL(blob: Blob): Promise<string> {
         reader.onerror = () => reject(reader.error ?? new Error('Failed to read blob as data URL'));
         reader.readAsDataURL(blob);
     });
+}
+
+export function decodedRasterToImageData(input: DecodedRasterImage): ImageData {
+    const rowBytes = input.width * 4;
+    const expectedBytes = rowBytes * input.height;
+    const strideBytes = Number.isFinite(input.strideBytes) && input.strideBytes > 0
+        ? input.strideBytes
+        : rowBytes;
+    const source = input.data instanceof Uint8ClampedArray
+        ? input.data
+        : new Uint8ClampedArray(input.data);
+
+    if (source.byteLength === expectedBytes) {
+        return new ImageData(source, input.width, input.height);
+    }
+
+    if (strideBytes >= rowBytes && source.byteLength >= strideBytes * input.height) {
+        const compacted = new Uint8ClampedArray(expectedBytes);
+        for (let row = 0; row < input.height; row += 1) {
+            const sourceStart = row * strideBytes;
+            const sourceEnd = sourceStart + rowBytes;
+            compacted.set(source.subarray(sourceStart, sourceEnd), row * rowBytes);
+        }
+        return new ImageData(compacted, input.width, input.height);
+    }
+
+    return new ImageData(source, input.width, input.height);
 }
 
 function normalizeImageData(imageData: ImageDataLike): ImageData {
