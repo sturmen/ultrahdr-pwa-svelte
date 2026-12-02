@@ -548,7 +548,12 @@ async function invokeServiceWorkerBundleCommand(
 
   if (!messageTarget && serviceWorkerContainer?.ready) {
     try {
-      const registration = await serviceWorkerContainer.ready;
+      // `ready` never settles while a service worker is stuck installing (seen on fresh
+      // iOS simulators); give up after the command timeout and use the no-worker path.
+      const registration = await Promise.race([
+        serviceWorkerContainer.ready,
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), normalizedTimeoutMs)),
+      ]);
       if (registration?.active && typeof registration.active.postMessage === 'function') {
         messageTarget = registration.active;
         commandSource = 'ready-active';

@@ -328,6 +328,34 @@ describe('offline runtime bundle', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it('falls back when navigator.serviceWorker.ready never settles (service worker stuck installing)', async () => {
+    vi.useFakeTimers();
+    const localStorage = createStorage();
+    localStorage.setItem(OFFLINE_BUNDLE_STORAGE_KEY, JSON.stringify({
+      bundleVersion: 'cached-ready-version',
+      ready: true,
+      state: BUNDLE_STATES.READY,
+      validatedAtMs: 1234,
+      manifestDigest: 'fnv32:12345678',
+      diagnosticsSummary: { missingAssetCount: 0, mismatchedAssetCount: 0 },
+    }));
+
+    const pending = ensureBundleReady({
+      runtime: {
+        navigator: { onLine: false, serviceWorker: { controller: null, ready: new Promise(() => {}) } },
+        localStorage,
+        caches: new MemoryCacheStorage(),
+        fetch: vi.fn(),
+      },
+    });
+    await vi.advanceTimersByTimeAsync(60_000);
+    const result = await pending;
+    vi.useRealTimers();
+
+    expect(result.ready).toBe(true);
+    expect(result.diagnostics).toMatchObject({ fallbackReason: 'service-worker-validation-not-ready' });
+  });
+
   it('falls back to the last ready offline record when service-worker validation reports not-ready', async () => {
     const localStorage = createStorage();
     localStorage.setItem(OFFLINE_BUNDLE_STORAGE_KEY, JSON.stringify({
