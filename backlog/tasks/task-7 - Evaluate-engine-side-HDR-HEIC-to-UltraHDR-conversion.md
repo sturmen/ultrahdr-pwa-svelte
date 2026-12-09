@@ -1,7 +1,7 @@
 ---
-id: DRAFT-7
+id: TASK-7
 title: Evaluate engine-side HDR HEIC to UltraHDR conversion
-status: Draft
+status: To Do
 assignee: []
 created_date: '2026-12-09T12:01:49Z'
 labels:

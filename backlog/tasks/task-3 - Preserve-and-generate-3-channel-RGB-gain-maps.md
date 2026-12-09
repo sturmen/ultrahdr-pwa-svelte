@@ -1,7 +1,7 @@
 ---
-id: DRAFT-3
+id: TASK-3
 title: Preserve and generate 3-channel (RGB) gain maps
-status: Draft
+status: To Do
 assignee: []
 created_date: '2026-12-09T12:01:35Z'
 labels:

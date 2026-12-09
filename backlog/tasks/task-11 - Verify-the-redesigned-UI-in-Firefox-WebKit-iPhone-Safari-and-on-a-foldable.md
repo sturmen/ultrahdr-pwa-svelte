@@ -1,7 +1,7 @@
 ---
-id: DRAFT-11
+id: TASK-11
 title: Verify the redesigned UI in Firefox, WebKit, iPhone Safari and on a foldable
-status: Draft
+status: To Do
 assignee: []
 created_date: '2026-12-09T12:01:49Z'
 labels:

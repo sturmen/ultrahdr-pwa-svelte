@@ -1,7 +1,7 @@
 ---
-id: DRAFT-1
+id: TASK-1
 title: Per-image rotation control
-status: Draft
+status: To Do
 assignee: []
 created_date: '2026-12-09T12:01:35Z'
 labels:

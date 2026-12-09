@@ -1,7 +1,7 @@
 ---
-id: DRAFT-5
+id: TASK-5
 title: Use createImageBitmap resize for JPEG previews instead of full decode
-status: Draft
+status: To Do
 assignee: []
 created_date: '2026-12-09T12:01:36Z'
 labels:

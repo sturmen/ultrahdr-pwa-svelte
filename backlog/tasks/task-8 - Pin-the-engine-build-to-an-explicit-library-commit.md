@@ -1,7 +1,7 @@
 ---
-id: DRAFT-8
+id: TASK-8
 title: Pin the engine build to an explicit library commit
-status: Draft
+status: To Do
 assignee: []
 created_date: '2026-12-09T12:01:49Z'
 labels:

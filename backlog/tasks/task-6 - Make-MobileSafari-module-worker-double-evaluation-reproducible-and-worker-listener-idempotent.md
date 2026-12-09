@@ -1,9 +1,9 @@
 ---
-id: DRAFT-6
+id: TASK-6
 title: >-
   Make MobileSafari module-worker double evaluation reproducible and worker
   listener idempotent
-status: Draft
+status: To Do
 assignee: []
 created_date: '2026-12-09T12:01:36Z'
 labels:

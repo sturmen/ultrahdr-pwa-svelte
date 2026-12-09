@@ -1,7 +1,7 @@
 ---
-id: DRAFT-2
+id: TASK-2
 title: Process queue items in parallel, bounded by device memory
-status: Draft
+status: To Do
 assignee: []
 created_date: '2026-12-09T12:01:35Z'
 labels:

@@ -1,12 +1,13 @@
 ---
-id: DRAFT-9
-title: Fix failing Chromium e2e test for headroom metadata
-status: Draft
+id: TASK-10
+title: Land the engine sync and UI redesign on main
+status: To Do
 assignee: []
 created_date: '2026-12-09T12:01:49Z'
+updated_date: '2026-12-09T12:03:14Z'
 labels:
-  - bug
-  - testing
+  - release
+  - ui
 dependencies: []
 priority: high
 ---
@@ -14,14 +15,15 @@ priority: high
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-A Chromium end-to-end test for headroom metadata fails with 'Failed to find hdrgm:HDRCapacityMax in output gain map XMP'. It fails before and after the UI redesign, and because the run is serial it aborts the remaining tests. It is unknown whether the app's output lacks the metadata or the test expects the wrong key or location.
+Branches sync-library (8 commits, engine sync) and ui-redesign (11 commits on top, finished UI redesign) are local and unmerged, and local main is 7 commits ahead of origin. Several redesign choices are still open owner decisions and must be recorded before merging.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Root cause is identified and recorded: app output wrong, or test expectation wrong
-- [ ] #2 The test passes in Chromium with the output verified independently (e.g. exiftool or the engine's inspect shows the expected headroom metadata)
-- [ ] #3 The full serial Chromium e2e run completes with no test skipped because of this failure
+- [ ] #1 The design checklist in docs/design/README.md is ticked to match those decisions and the implementation
+- [ ] #2 Both branches are merged into main with linear history (rebase and fast-forward, no merge commits)
+- [ ] #3 Owner decisions are recorded in docs/design/README.md: image fit vs crop, half-open rule, Pause/Resume placement, Settings button placement (Quality is decided: four buttons)
+- [ ] #4 Type check, unit suite, production build and Chromium e2e all pass on the merge result
 <!-- AC:END -->
 
 ## Definition of Done

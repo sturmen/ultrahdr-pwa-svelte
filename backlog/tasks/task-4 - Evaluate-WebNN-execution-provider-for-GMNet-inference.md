@@ -1,7 +1,7 @@
 ---
-id: DRAFT-4
+id: TASK-4
 title: Evaluate WebNN execution provider for GMNet inference
-status: Draft
+status: To Do
 assignee: []
 created_date: '2026-12-09T12:01:36Z'
 labels:
