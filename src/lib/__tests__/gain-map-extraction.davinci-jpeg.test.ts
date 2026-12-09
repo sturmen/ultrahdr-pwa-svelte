@@ -4,14 +4,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import { installLibheifFetchMock, installRealFixtureConsoleSpies } from './gain-map-real-fixture.test-utils';
+import { installEngineFetchMock, installRealFixtureConsoleSpies } from './gain-map-real-fixture.test-utils';
 
 let restoreSpies: () => void;
 let restoreFetchMock: () => void;
 
 beforeAll(() => {
     restoreSpies = installRealFixtureConsoleSpies();
-    restoreFetchMock = installLibheifFetchMock();
+    restoreFetchMock = installEngineFetchMock();
 });
 
 afterAll(() => {

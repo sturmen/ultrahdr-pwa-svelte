@@ -3,6 +3,7 @@ import { promisify } from 'util';
 import * as path from 'path';
 import { vi } from 'vitest';
 import { execFile as execFileCallback } from 'child_process';
+import { makeBetterJpegsAssetResponse } from '../../test/makebetterjpegs-assets.ts';
 
 export type PreservedHeicResult = {
   gainMap: ImageData;
@@ -75,55 +76,17 @@ export function installRealFixtureConsoleSpies() {
   };
 }
 
-export function installLibheifFetchMock() {
+export function installEngineFetchMock() {
   const originalFetch = global.fetch;
 
   global.fetch = vi.fn(async (url: URL | string) => {
-    const urlString = url.toString();
-    if (urlString.includes('libheif.wasm')) {
-      const wasmPath = path.resolve(process.cwd(), 'node_modules/libheif-js/libheif-wasm/libheif.wasm');
-      const assetsWasm = path.resolve(process.cwd(), 'assets', 'libheif.wasm');
-      let buffer: Buffer;
-
-      if (fs.existsSync(wasmPath)) {
-        buffer = fs.readFileSync(wasmPath);
-      } else if (fs.existsSync(assetsWasm)) {
-        buffer = fs.readFileSync(assetsWasm);
-      } else {
-        throw new Error(`Could not find libheif.wasm at ${wasmPath} or ${assetsWasm}`);
-      }
-
-      return {
-        ok: true,
-        status: 200,
-        arrayBuffer: () => Promise.resolve(buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength)),
-        text: () => Promise.resolve(''),
-      } as Response;
+    const response = makeBetterJpegsAssetResponse(url);
+    if (response) {
+      return response;
     }
-
-    if (urlString.includes('libheif-bundle.mjs')) {
-      const candidates = [
-        path.resolve(process.cwd(), 'node_modules/libheif-js/libheif-wasm/libheif-bundle.mjs'),
-        path.resolve(process.cwd(), 'assets', 'libheif-bundle.mjs'),
-      ];
-      for (const candidate of candidates) {
-        if (fs.existsSync(candidate)) {
-          const text = fs.readFileSync(candidate, 'utf8');
-          return {
-            ok: true,
-            status: 200,
-            text: () => Promise.resolve(text),
-            arrayBuffer: () => Promise.resolve(new TextEncoder().encode(text).buffer),
-          } as Response;
-        }
-      }
-      throw new Error(`Could not find libheif-bundle.mjs in any of: ${candidates.join(', ')}`);
-    }
-
     if (!originalFetch) {
-      throw new Error(`Unexpected fetch without original implementation: ${urlString}`);
+      throw new Error(`Unexpected fetch without original implementation: ${url.toString()}`);
     }
-
     return originalFetch(url);
   });
 
@@ -250,18 +213,11 @@ function isMonochrome(imageData, tolerance = 5) {
 }
 
 global.fetch = async (url) => {
-  if (url.toString().includes('libheif-bundle.mjs')) {
-    return new Response(fs.readFileSync('node_modules/libheif-js/libheif-wasm/libheif-bundle.mjs'));
+  if (url.toString().includes('/assets/makebetterjpegs_factory.js')) {
+    return new Response(fs.readFileSync('engine/pkg/makebetterjpegs_factory.js', 'utf8'));
   }
-  if (url.toString().includes('libheif.wasm')) {
-    const wasmPath = path.resolve(process.cwd(), 'node_modules/libheif-js/libheif-wasm/libheif.wasm');
-    const assetsWasm = path.resolve(process.cwd(), 'assets', 'libheif.wasm');
-    const buffer = fs.existsSync(wasmPath) ? fs.readFileSync(wasmPath) : fs.readFileSync(assetsWasm);
-    return {
-      ok: true,
-      status: 200,
-      arrayBuffer: async () => buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength),
-    };
+  if (url.toString().includes('/assets/makebetterjpegs_bg.wasm')) {
+    return new Response(fs.readFileSync('engine/pkg/makebetterjpegs_bg.wasm'));
   }
   return originalFetch(url);
 };
@@ -416,45 +372,26 @@ const server = await createServer(config);
 const originalFetch = global.fetch;
 
 global.fetch = async (url) => {
-  if (url.toString().includes('libheif-bundle.mjs')) {
-    return new Response(fs.readFileSync('node_modules/libheif-js/libheif-wasm/libheif-bundle.mjs'));
+  if (url.toString().includes('/assets/makebetterjpegs_factory.js')) {
+    return new Response(fs.readFileSync('engine/pkg/makebetterjpegs_factory.js', 'utf8'));
   }
-  if (url.toString().includes('libheif.wasm')) {
-    const wasmPath = path.resolve(process.cwd(), 'node_modules/libheif-js/libheif-wasm/libheif.wasm');
-    const assetsWasm = path.resolve(process.cwd(), 'assets', 'libheif.wasm');
-    const buffer = fs.existsSync(wasmPath) ? fs.readFileSync(wasmPath) : fs.readFileSync(assetsWasm);
-    return {
-      ok: true,
-      status: 200,
-      arrayBuffer: async () => buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength),
-    };
+  if (url.toString().includes('/assets/makebetterjpegs_bg.wasm')) {
+    return new Response(fs.readFileSync('engine/pkg/makebetterjpegs_bg.wasm'));
   }
   return originalFetch(url);
 };
 
 try {
-  const [{ processHeifHdr }, diagnosticsEvents, { default: initLibheif }] = await Promise.all([
+  const [{ processHeifHdr }, diagnosticsEvents, { decodeHeifPrimaryRgba16 }] = await Promise.all([
     server.ssrLoadModule('/src/lib/heif-hdr-processing.js'),
     server.ssrLoadModule('/src/lib/diagnostics-events.ts'),
-    server.ssrLoadModule('/src/lib/libheif-browser.js'),
+    server.ssrLoadModule('/src/lib/heif-decode.ts'),
   ]);
   const filePath = path.resolve(process.cwd(), 'fixtures', filename);
   const buffer = fs.readFileSync(filePath);
   const file = new File([buffer], filename, { type: 'image/heif' });
-  const heif = await initLibheif();
-  const decoder = new heif.HeifDecoder();
-  const images = decoder.decode(buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength));
-  const primary = images?.[0];
-  const decoded = primary
-    ? heif.heif_js_decode_image2(
-        primary.handle,
-        heif.heif_colorspace.heif_colorspace_RGB,
-        heif.heif_chroma.heif_chroma_interleaved_RRGGBBAA_LE,
-      )
-    : null;
-  const interleavedChannel = decoded?.channels?.find((channel) => channel.id === heif.heif_channel.heif_channel_interleaved)
-    || decoded?.channels?.[0]
-    || null;
+  const primaryBitsPerPixel = await decodeHeifPrimaryRgba16(new Uint8Array(buffer))
+    .then((decoded) => decoded.bitsPerPixel, () => null);
   try {
     const result = await processHeifHdr(file);
     const events = diagnosticsEvents.getRecordedDiagnosticsEvents(globalThis);
@@ -468,7 +405,7 @@ try {
       height: result.hdrIntent.height,
       strideBytes: result.hdrIntent.strideBytes,
       dataByteLength: result.hdrIntent.data.byteLength,
-      bitsPerPixel: Number(interleavedChannel?.bits_per_pixel ?? downgradeEvent?.context?.bitsPerPixel ?? NaN) || null,
+      bitsPerPixel: Number(primaryBitsPerPixel ?? downgradeEvent?.context?.bitsPerPixel ?? NaN) || null,
       diagnosticsEventNames: events.map((event) => event.name),
       logLines: logs,
     }));

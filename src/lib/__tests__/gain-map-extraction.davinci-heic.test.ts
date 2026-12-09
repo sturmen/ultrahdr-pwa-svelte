@@ -4,7 +4,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import { installLibheifFetchMock, installRealFixtureConsoleSpies } from './gain-map-real-fixture.test-utils';
+import { installEngineFetchMock, installRealFixtureConsoleSpies } from './gain-map-real-fixture.test-utils';
 
 let restoreSpies: () => void;
 let restoreFetchMock: () => void;
@@ -13,7 +13,7 @@ let originalConsoleError: typeof console.error;
 
 beforeAll(() => {
     restoreSpies = installRealFixtureConsoleSpies();
-    restoreFetchMock = installLibheifFetchMock();
+    restoreFetchMock = installEngineFetchMock();
     originalConsoleError = console.error;
     console.error = vi.fn((...args: unknown[]) => {
         consoleErrorSpy(...args);
@@ -39,24 +39,26 @@ function loadHeicFixture(filename: string): File {
 }
 
 describe('HDR Intent Extraction (Real Files) - DaVinci Resolve HEIC', () => {
-    it('reports a verbose HEIF HDR decode failure with code/bpp/primaries/transfer context', async () => {
+    it('decodes the 12000x8000 Rec.2020 HEIF into an HDR intent capped at the long-edge limit', async () => {
         const { processHeifHdr } = await import('../heif-hdr-processing.ts');
         const { getRecordedDiagnosticsEvents, DIAGNOSTICS_EVENT_NAMES } = await import('../diagnostics-events.ts');
         const file = loadHeicFixture('test_hdr_heif_davinci_resolve.heic');
 
-        await expect(processHeifHdr(file)).rejects.toThrow(/HEIF HDR primary image decode failed \(code=.+, bpp=.+, primaries=9, transfer=(16|18), \d+x\d+\)/);
+        const { hdrIntent } = await processHeifHdr(file);
+        expect([hdrIntent.format, hdrIntent.cg, hdrIntent.width, hdrIntent.height, hdrIntent.strideBytes])
+            .toEqual(['rgba1010102', 'bt2100', 8192, 5461, 8192 * 4]);
+        expect(['pq', 'hlg']).toContain(hdrIntent.ct);
+        expect(hdrIntent.data.byteLength).toBe(8192 * 5461 * 4);
 
         const events = getRecordedDiagnosticsEvents(globalThis);
-        const failureEvent = events.find(
-            (event) => event.name === DIAGNOSTICS_EVENT_NAMES.processingMemory.hdrIntentDecodeFailed,
+        const downscaled = events.find(
+            (event) => event.name === DIAGNOSTICS_EVENT_NAMES.processingMemory.hdrIntentDownscaled,
         );
-        expect(failureEvent).toBeDefined();
-        expect(failureEvent?.context.primaries).toBe(9);
-        expect([16, 18]).toContain(failureEvent?.context.transfer as number);
-        expect(failureEvent?.context.source).toBe('heif');
-        expect(failureEvent?.context.filename).toBe('test_hdr_heif_davinci_resolve.heic');
-
-        const errorCalls = consoleErrorSpy.mock.calls.map((call) => call.map((value) => String(value)).join(' '));
-        expect(errorCalls.some((line) => line.includes('[HEIF HDR] primary image decode failed'))).toBe(true);
-    }, 60000);
+        expect(downscaled?.context).toMatchObject({
+            source: 'heif', sourceWidth: 12000, sourceHeight: 8000, targetWidth: 8192, targetHeight: 5461,
+        });
+        expect(events.some((event) => event.name === DIAGNOSTICS_EVENT_NAMES.processingMemory.hdrIntentDecodeFailed))
+            .toBe(false);
+        expect(consoleErrorSpy).not.toHaveBeenCalled();
+    }, 120000);
 });
