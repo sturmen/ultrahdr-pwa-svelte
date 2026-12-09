@@ -21,7 +21,8 @@
 - App startup and initialization UI: `src/App.svelte`, `src/lib/InitializationGate.svelte`
 - PWA update snackbar UI: `src/App.svelte`, `src/lib/PwaUpdateSnackbar.svelte`
 - Main user flow and conversion UI: `src/lib/ImageProcessor.svelte`
-- Mobile floating settings action: `src/lib/ImageProcessor.svelte`, `src/lib/FloatingSettingsButton.svelte`
+- Responsive layout and hinge rules: `src/lib/layout/layout-mode.ts`, `src/lib/layout/viewport-facts.ts`, `src/lib/ui/EditorShell.svelte`, `docs/design/README.md`
+- Editor components (preview, queue, adjust, settings, save): `src/lib/ui/`
 - Queue runner and reducer selectors: `src/lib/workflow-state.ts`
 - Queue launch / processing dedupe: `src/lib/queue-processing-lease.ts`, `src/lib/ImageProcessor.svelte`
 - Queue-scoped runtime process dedupe: `src/lib/processing.ts`, `src/lib/ImageProcessor.svelte`, `src/lib/diagnostics-events.ts`

@@ -18,8 +18,10 @@
 
 - `src/App.svelte`: app shell, view routing, share-target launch handling, PWA update state, runtime initialization UI.
 - `src/lib/PwaUpdateSnackbar.svelte`: extracted app-shell PWA update snackbar UI and action layout contract.
-- `src/lib/ImageProcessor.svelte`: main conversion UI and user-facing processing flow.
-- `src/lib/FloatingSettingsButton.svelte`: extracted mobile floating settings action with update-aware vertical offset.
+- `src/lib/ImageProcessor.svelte`: conversion state, queue runner shell and processing flow; renders the editor through `src/lib/ui/EditorShell.svelte`.
+- `src/lib/ui/`: editor components (preview with SDR/HDR divider, queue list, adjust panel, settings, save and settings sheets, failed-item panel, photo viewer) and their pure helpers (`queue-presentation.ts`, `compare-divider.ts`, `preview-sources.ts`, `adjust-options.ts`).
+- `src/lib/layout/`: `resolveLayoutMode` (compact, medium, expanded, unfolded, half-open) and the viewport-segment / device-posture readers behind it. The chosen mode is `data-layout` on the editor shell and on `<html>`; design rules and implementation notes are in `docs/design/README.md`.
+- `src/lib/processor/`: helpers extracted from `ImageProcessor.svelte` (automation API, pipeline progress and breadcrumbs, queue restore, result export, wake lock, preview errors).
 - `src/lib/workflow-state.ts`: reducer-backed queue/domain state, including the single queue-runner claim/launch/settle authority consumed by `ImageProcessor.svelte`.
 - `src/lib/queue-processing-lease.ts`: shared queue launch and per-item processing task registries that deduplicate same-token launches and block conflicting queue invocations.
 - `src/lib/processing.ts`: runtime initialization pipeline, worker/main-thread fallback, inference heartbeat tracking, runtime failure persistence, and queue-scoped process request deduplication.
