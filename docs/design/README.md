@@ -64,7 +64,7 @@ This follows "hinge direction alone picks side-by-side or stacked". The table ab
 ### Differences from the mocks
 
 - Quality is four buttons (Low, Medium, High, Lossless), the converter's four quality levels (owner decision, 2026-12-09). The mocks show the same.
-- The image is fitted whole (`contain`), never cropped (owner decision, 2026-12-09). The mock artwork fills its area only because it has no fixed shape.
+- The image is fitted whole (`contain`), never cropped (owner decision, 2026-12-09). The mock artwork fills its area only because it has no fixed shape. The SDR/HDR divider line, its handle and its drag range are confined to the displayed photo, not the whole preview area (`containRect` in `src/lib/ui/compare-divider.ts`); the SDR and HDR badges and the Remove and full-screen buttons stay at the preview area's corners above the line.
 - The preview has Remove and full-screen buttons. Full screen opens the existing photo viewer (swipe, zoom, compare).
 - The header shows Pause/Resume next to Cancel while converting (owner decision, 2026-12-09). Cancel stops the run now (the current image is marked cancelled, the rest stay queued); Pause finishes the current image first.
 - Settings stays in the header in every layout (the mocks only show it in compact). In compact it is hidden while converting, as in the mock.
