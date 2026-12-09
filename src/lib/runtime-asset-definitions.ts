@@ -1,6 +1,6 @@
 export type RuntimeAssetVersionKind = 'app' | 'wasm' | 'none';
 export type RuntimeAssetResponseKind = 'text' | 'arrayBuffer' | 'response';
-export type RuntimeAssetCacheKey = 'wasmAssets' | 'libheifAssets' | 'onnxWasmAssets' | null;
+export type RuntimeAssetCacheKey = 'wasmAssets' | 'onnxWasmAssets' | null;
 export type RuntimeAssetKind = 'runtime-script' | 'wasm';
 
 export interface RuntimeAssetDescriptor {
@@ -66,30 +66,6 @@ export const JPEGTRAN_WASM_BINARY_ASSET = createRuntimeAssetDescriptor({
   kind: 'wasm',
   versionKind: 'wasm',
   responseKind: 'arrayBuffer',
-  manifestRequired: true,
-});
-
-export const LIBHEIF_WASM_BINARY_ASSET = createRuntimeAssetDescriptor({
-  id: 'libheif-wasm-bin',
-  path: 'assets/libheif.wasm',
-  sourcePath: 'node_modules/libheif-js/libheif-wasm/libheif.wasm',
-  bundleCacheName: 'uhdr-libheif-assets-runtime-bundle',
-  cacheKey: 'libheifAssets',
-  kind: 'wasm',
-  versionKind: 'app',
-  responseKind: 'arrayBuffer',
-  manifestRequired: true,
-});
-
-export const LIBHEIF_BUNDLE_SCRIPT_ASSET = createRuntimeAssetDescriptor({
-  id: 'libheif-bundle-mjs',
-  path: 'assets/libheif-bundle.mjs',
-  sourcePath: 'node_modules/libheif-js/libheif-wasm/libheif-bundle.mjs',
-  bundleCacheName: 'uhdr-libheif-assets-runtime-bundle',
-  cacheKey: 'libheifAssets',
-  kind: 'runtime-script',
-  versionKind: 'app',
-  responseKind: 'text',
   manifestRequired: true,
 });
 
@@ -220,8 +196,6 @@ export const REQUIRED_RUNTIME_ASSET_DESCRIPTORS: readonly RuntimeAssetDescriptor
   ULTRAHDR_WASM_BINARY_ASSET,
   JPEGTRAN_WASM_SCRIPT_ASSET,
   JPEGTRAN_WASM_BINARY_ASSET,
-  LIBHEIF_BUNDLE_SCRIPT_ASSET,
-  LIBHEIF_WASM_BINARY_ASSET,
   ORT_WASM_SIMD_THREADED_MJS_ASSET,
   ORT_WASM_SIMD_THREADED_ASYNCIFY_MJS_ASSET,
   ORT_WASM_SIMD_THREADED_JSEP_MJS_ASSET,

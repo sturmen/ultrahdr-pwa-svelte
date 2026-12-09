@@ -16,8 +16,8 @@ describe('runtime bundle asset map', () => {
 
     expect(resolveRuntimeBundleCacheName('assets/makebetterjpegs_bg.wasm', cacheNames))
       .toBe(cacheNames.wasmAssets);
-    expect(resolveRuntimeBundleCacheName('assets/libheif.wasm', cacheNames))
-      .toBe(cacheNames.libheifAssets);
+    expect(resolveRuntimeBundleCacheName('assets/libheif.wasm', cacheNames)).toBeNull();
+    expect(Object.keys(cacheNames)).not.toContain('libheifAssets');
     expect(resolveRuntimeBundleCacheName('assets/ort-wasm-simd-threaded.wasm', cacheNames))
       .toBe(cacheNames.onnxWasmAssets);
     expect(resolveRuntimeBundleCacheName('assets/ort-wasm-simd-threaded.asyncify.mjs', cacheNames))

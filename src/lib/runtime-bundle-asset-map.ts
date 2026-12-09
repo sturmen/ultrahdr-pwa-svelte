@@ -4,7 +4,8 @@ const DEFAULT_APP_ASSET_VERSION = 'dev-unversioned-app';
 
 export const RUNTIME_CACHE_PREFIX = 'uhdr-runtime';
 export const WASM_ASSET_CACHE_PREFIX = 'uhdr-wasm-assets';
-export const LIBHEIF_ASSET_CACHE_PREFIX = 'uhdr-libheif-assets';
+// Caches of the retired libheif runtime; the service worker deletes them.
+export const RETIRED_LIBHEIF_ASSET_CACHE_PREFIX = 'uhdr-libheif-assets';
 export const AI_MODEL_CACHE_PREFIX = 'uhdr-ai-models';
 export const ONNX_WASM_CACHE_PREFIX = 'uhdr-onnx-wasm';
 export const AI_MODEL_CACHE_MAX_ENTRIES = 32;
@@ -12,7 +13,6 @@ export const AI_MODEL_CACHE_MAX_ENTRIES = 32;
 export type RuntimeBundleCacheNames = {
   runtime: string;
   wasmAssets: string;
-  libheifAssets: string;
   aiModels: string;
   onnxWasmAssets: string;
 };
@@ -43,7 +43,6 @@ export function buildRuntimeBundleCacheNames(appAssetVersion: unknown): RuntimeB
   return {
     runtime: `${RUNTIME_CACHE_PREFIX}-${resolvedAppAssetVersion}`,
     wasmAssets: `${WASM_ASSET_CACHE_PREFIX}-${resolvedAppAssetVersion}`,
-    libheifAssets: `${LIBHEIF_ASSET_CACHE_PREFIX}-${resolvedAppAssetVersion}`,
     aiModels: `${AI_MODEL_CACHE_PREFIX}-${resolvedAppAssetVersion}`,
     onnxWasmAssets: `${ONNX_WASM_CACHE_PREFIX}-${resolvedAppAssetVersion}`,
   };
@@ -61,9 +60,6 @@ export function resolveRuntimeBundleCacheName(
   const runtimeAsset = findRuntimeAssetDescriptorByPath(pathname);
   if (runtimeAsset?.cacheKey === 'wasmAssets') {
     return cacheNames?.wasmAssets || null;
-  }
-  if (runtimeAsset?.cacheKey === 'libheifAssets') {
-    return cacheNames?.libheifAssets || null;
   }
   if (runtimeAsset?.cacheKey === 'onnxWasmAssets') {
     return cacheNames?.onnxWasmAssets || null;

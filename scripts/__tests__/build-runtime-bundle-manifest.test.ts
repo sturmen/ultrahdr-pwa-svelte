@@ -127,12 +127,8 @@ describe('build-runtime-bundle-manifest', () => {
     expect(requiredAssetIds.has('ort-wasm-simd-threaded-jspi-mjs')).toBe(true);
   });
 
-  it('includes libheif runtime assets in the dedicated cache in the default bundle spec', () => {
-    const libheifWasmAsset = DEFAULT_REQUIRED_ASSET_SPECS.find((asset) => asset.id === 'libheif-wasm-bin');
-    const libheifBundleAsset = DEFAULT_REQUIRED_ASSET_SPECS.find((asset) => asset.id === 'libheif-bundle-mjs');
-
-    expect(libheifWasmAsset?.cacheName).toBe('uhdr-libheif-assets-runtime-bundle');
-    expect(libheifBundleAsset?.cacheName).toBe('uhdr-libheif-assets-runtime-bundle');
+  it('decodes HEIF in the engine instead of shipping libheif assets in the offline bundle', () => {
+    expect(DEFAULT_REQUIRED_ASSET_SPECS.filter((asset) => /libheif/.test(asset.id + asset.url + asset.cacheName))).toEqual([]);
   });
 
   it('uses the shared engine instead of the obsolete JPEGli assets in the offline bundle', () => {

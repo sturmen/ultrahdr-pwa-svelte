@@ -71,4 +71,19 @@ describe('service worker offline runtime routes', () => {
     await work;
     expect(remove.mock.calls.map(([request]: [Request]) => request.url)).toEqual(stale.map(request => request.url));
   });
+
+  it('deletes the caches of the retired libheif runtime on activate', async () => {
+    const cacheNames = buildRuntimeBundleCacheNames(import.meta.env.VITE_APP_ASSET_VERSION);
+    const retired = ['uhdr-libheif-assets-old-version', `uhdr-libheif-assets-${import.meta.env.VITE_APP_ASSET_VERSION}`];
+    const deleteCache = vi.fn(async () => true);
+    vi.stubGlobal('caches', {
+      keys: async () => [...Object.values(cacheNames), ...retired],
+      open: async () => ({ keys: async () => [], delete: vi.fn() }),
+      delete: deleteCache,
+    });
+    let work: Promise<void[]> | undefined;
+    activate({ waitUntil: pending => { work = pending; } });
+    await work;
+    expect(deleteCache.mock.calls.map(([name]: [string]) => name)).toEqual(retired);
+  });
 });

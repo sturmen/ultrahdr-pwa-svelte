@@ -9,7 +9,7 @@ import { findRuntimeAssetDescriptorByPath } from './lib/runtime-asset-definition
 import {
     AI_MODEL_CACHE_PREFIX,
     AI_MODEL_CACHE_MAX_ENTRIES,
-    LIBHEIF_ASSET_CACHE_PREFIX,
+    RETIRED_LIBHEIF_ASSET_CACHE_PREFIX,
     ONNX_WASM_CACHE_PREFIX,
     RUNTIME_CACHE_PREFIX,
     WASM_ASSET_CACHE_PREFIX,
@@ -98,7 +98,6 @@ const UHDR_GET_APP_ASSET_VERSION = 'UHDR_GET_APP_ASSET_VERSION';
 const CACHE_NAMES = buildRuntimeBundleCacheNames(RESOLVED_APP_ASSET_VERSION);
 const RUNTIME_CACHE = CACHE_NAMES.runtime;
 const WASM_ASSET_CACHE = CACHE_NAMES.wasmAssets;
-const LIBHEIF_ASSET_CACHE = CACHE_NAMES.libheifAssets;
 const AI_MODEL_CACHE = CACHE_NAMES.aiModels;
 const ONNX_WASM_CACHE = CACHE_NAMES.onnxWasmAssets;
 
@@ -282,10 +281,6 @@ function isUltraHdrWasmAssetUrl(url: URL): boolean {
     return findRuntimeAssetDescriptorByPath(url.pathname)?.cacheKey === 'wasmAssets';
 }
 
-function isLibheifWasmAssetUrl(url: URL): boolean {
-    return findRuntimeAssetDescriptorByPath(url.pathname)?.cacheKey === 'libheifAssets';
-}
-
 function isAiModelUrl(url: URL): boolean {
     return /\/models\/.*\.onnx(\.data)?$/.test(url.pathname);
 }
@@ -304,11 +299,11 @@ function isVersionedCacheName(cacheName: string, cachePrefix: string): boolean {
 
 async function pruneOutdatedVersionedCaches() {
     const cacheNames = await caches.keys();
-    const expectedCacheNames = new Set([RUNTIME_CACHE, WASM_ASSET_CACHE, LIBHEIF_ASSET_CACHE, AI_MODEL_CACHE, ONNX_WASM_CACHE]);
+    const expectedCacheNames = new Set([RUNTIME_CACHE, WASM_ASSET_CACHE, AI_MODEL_CACHE, ONNX_WASM_CACHE]);
     const managedPrefixes = [
         RUNTIME_CACHE_PREFIX,
         WASM_ASSET_CACHE_PREFIX,
-        LIBHEIF_ASSET_CACHE_PREFIX,
+        RETIRED_LIBHEIF_ASSET_CACHE_PREFIX,
         AI_MODEL_CACHE_PREFIX,
         ONNX_WASM_CACHE_PREFIX,
     ];
@@ -325,8 +320,7 @@ async function pruneOutdatedVersionedCaches() {
 
 async function pruneOutdatedBinaryAssets() {
     const wasmCache = await caches.open(WASM_ASSET_CACHE);
-    const libheifCache = await caches.open(LIBHEIF_ASSET_CACHE);
-    const [wasmRequests, libheifRequests] = await Promise.all([wasmCache.keys(), libheifCache.keys()]);
+    const wasmRequests = await wasmCache.keys();
 
     await Promise.all(wasmRequests.map(async (request) => {
         const requestUrl = new URL(request.url);
@@ -337,16 +331,6 @@ async function pruneOutdatedBinaryAssets() {
         }
         if (descriptor?.cacheKey === 'wasmAssets' && requestUrl.searchParams.get('v') !== version) {
             await wasmCache.delete(request);
-        }
-    }));
-
-    await Promise.all(libheifRequests.map(async (request) => {
-        if (!APP_ASSET_VERSION) {
-            return;
-        }
-        const requestUrl = new URL(request.url);
-        if (isLibheifWasmAssetUrl(requestUrl) && requestUrl.searchParams.get('v') !== APP_ASSET_VERSION) {
-            await libheifCache.delete(request);
         }
     }));
 
@@ -390,19 +374,6 @@ registerRoute(
         plugins: [
             new ExpirationPlugin({
                 maxEntries: 12,
-                maxAgeSeconds: 30 * 24 * 60 * 60
-            })
-        ]
-    })
-);
-
-registerRoute(
-    ({ url }) => isLibheifWasmAssetUrl(url),
-    new CacheFirst({
-        cacheName: LIBHEIF_ASSET_CACHE,
-        plugins: [
-            new ExpirationPlugin({
-                maxEntries: 4,
                 maxAgeSeconds: 30 * 24 * 60 * 60
             })
         ]
@@ -458,7 +429,6 @@ registerRoute(
 registerRoute(
     ({ request, url }) =>
         !isUltraHdrWasmAssetUrl(url)
-        && !isLibheifWasmAssetUrl(url)
         && !isAiModelUrl(url)
         && !isSmokeAssetUrl(url)
         && !isOnnxWasmAssetUrl(url) && (

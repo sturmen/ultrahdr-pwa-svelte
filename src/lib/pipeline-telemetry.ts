@@ -68,7 +68,7 @@ function normalizeError(error: unknown): { name?: string; message: string; stack
     return {
       name: error.name,
       message: error.message,
-      // Frames from data:-URL modules (libheif) embed the whole module source;
+      // Frames from data:-URL modules embed the whole module source;
       // unbounded stacks overflow localStorage-persisted diagnostics.
       stack: error.stack?.replace(/data:[^\s)]+/g, 'data:…').slice(0, 2000),
     };

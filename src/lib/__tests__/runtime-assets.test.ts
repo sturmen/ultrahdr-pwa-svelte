@@ -17,10 +17,6 @@ describe('runtime-assets', () => {
 
     expect(runtimeAssets.resolveRuntimeAssetUrl(descriptors.ULTRAHDR_WASM_BINARY_ASSET))
       .toBe('/assets/ultrahdr_wasm.wasm?v=test-wasm-version');
-    expect(runtimeAssets.resolveRuntimeAssetUrl(descriptors.LIBHEIF_WASM_BINARY_ASSET))
-      .toBe('/assets/libheif.wasm?v=test-app-version');
-    expect(runtimeAssets.resolveRuntimeAssetUrl(descriptors.LIBHEIF_BUNDLE_SCRIPT_ASSET))
-      .toBe('/assets/libheif-bundle.mjs?v=test-app-version');
     expect(
       runtimeAssets.resolveVersionedRuntimeAssetPath(
         'assets/custom-helper.wasm',
@@ -72,10 +68,6 @@ describe('runtime-assets', () => {
 
     expect(runtimeAssets.getRuntimeAssetCacheName(descriptors.MAKEBETTERJPEGS_WASM_ASSET, cacheNames))
       .toBe(cacheNames.wasmAssets);
-    expect(runtimeAssets.getRuntimeAssetCacheName(descriptors.LIBHEIF_WASM_BINARY_ASSET, cacheNames))
-      .toBe(cacheNames.libheifAssets);
-    expect(runtimeAssets.getRuntimeAssetCacheName(descriptors.LIBHEIF_BUNDLE_SCRIPT_ASSET, cacheNames))
-      .toBe(cacheNames.libheifAssets);
     expect(runtimeAssets.getRuntimeAssetCacheName(descriptors.ORT_WASM_SIMD_THREADED_MJS_ASSET, cacheNames))
       .toBe(cacheNames.onnxWasmAssets);
   });

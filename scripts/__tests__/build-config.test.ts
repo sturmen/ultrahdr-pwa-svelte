@@ -4,19 +4,17 @@ import { describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
 
 describe('build warning regressions', () => {
-  it('uses browser-safe HEIF adapter imports in production modules', () => {
+  it('decodes HEIF through the engine instead of libheif-js', () => {
     const heicProcessing = readFileSync(resolve('src/lib/heic-processing.ts'), 'utf8');
     const heifHdrProcessing = readFileSync(resolve('src/lib/heif-hdr-processing.ts'), 'utf8');
-    const libheifBrowser = readFileSync(resolve('src/lib/libheif-browser.ts'), 'utf8');
     const viteConfigSource = readFileSync(resolve('vite.config.ts'), 'utf8');
+    const packageJsonSource = readFileSync(resolve('package.json'), 'utf8');
 
-    expect(heicProcessing).toContain("import libheifFactory from './libheif-browser.js'");
-    expect(heifHdrProcessing).toContain("import libheifFactory from './libheif-browser.js'");
-    expect(heicProcessing).not.toContain("libheif-js/libheif-wasm/libheif.js");
-    expect(heifHdrProcessing).not.toContain("libheif-js/libheif-wasm/libheif.js");
-    expect(libheifBrowser).not.toContain("import libheifBundleModule from 'libheif-js/wasm-bundle.js'");
-    expect(existsSync(resolve('src/lib/libheif-browser.js'))).toBe(false);
-    expect(viteConfigSource).toContain('libheif-bundle.mjs');
+    expect(heicProcessing).toContain("from './heif-decode.ts'");
+    expect(heifHdrProcessing).toContain("from './heif-decode.ts'");
+    expect(existsSync(resolve('src/lib/libheif-browser.ts'))).toBe(false);
+    expect(viteConfigSource).not.toContain('libheif');
+    expect(packageJsonSource).not.toContain('libheif-js');
   });
 
   it('prefers external-wasm onnxruntime resolution and copies threaded ORT runtime modules', () => {

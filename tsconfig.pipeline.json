@@ -13,7 +13,6 @@
     "src/lib/processing-core.ts",
     "src/lib/processing-path.ts",
     "src/lib/processing-types.ts",
-    "src/lib/libheif-browser.d.ts",
     "src/lib/input-exif.d.ts",
     "src/lib/exif-utils.d.ts",
     "src/lib/gain-map-metadata.ts",
