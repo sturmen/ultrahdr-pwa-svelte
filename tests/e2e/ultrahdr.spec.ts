@@ -7,6 +7,7 @@ import { execFileSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { Jimp } from 'jimp';
 import { extractExifApp1PayloadFromInput } from '../../src/lib/input-exif.js';
+import { readGainMapHeadroomLog2 } from './gain-map-headroom.ts';
 import { ensureRuntimeGateReady, getRuntimeGateFailure, installStartupRuntimeOverride } from './runtime-gate.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -642,15 +643,7 @@ function extractHeicHeadroom(heicPath) {
 
 function extractOutputHeadroom(ultraHdrPath, tempDir) {
     const gainMapPath = extractUltraHdrGainMapJpeg(ultraHdrPath, tempDir);
-    const xmpXml = execFileSync('exiftool', ['-b', '-XMP', gainMapPath], { stdio: 'pipe' }).toString('utf8');
-    const match = xmpXml.match(/hdrgm:HDRCapacityMax="([0-9.+\-eE]+)"/i);
-    if (!match) {
-        throw new Error('Failed to find hdrgm:HDRCapacityMax in output gain map XMP');
-    }
-    const hdrCapacityMaxLog2 = Number.parseFloat(match[1]);
-    if (!Number.isFinite(hdrCapacityMaxLog2)) {
-        throw new Error(`Invalid output hdrgm:HDRCapacityMax value: ${match[1]}`);
-    }
+    const hdrCapacityMaxLog2 = readGainMapHeadroomLog2(fs.readFileSync(gainMapPath));
     return Math.pow(2, hdrCapacityMaxLog2);
 }
 
