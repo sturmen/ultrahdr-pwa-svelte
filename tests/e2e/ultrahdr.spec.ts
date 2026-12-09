@@ -1369,7 +1369,10 @@ test.describe('UltraHDR PWA E2E Tests', () => {
                     width: inputDimensions.height,
                     height: inputDimensions.width,
                 });
-                expect(outputGainMapDimensions).toEqual(outputDimensions);
+                expect(outputGainMapDimensions).toEqual({
+                    width: Math.ceil(outputDimensions.width / 4),
+                    height: Math.ceil(outputDimensions.height / 4),
+                });
             } finally {
                 fs.rmSync(tempDir, { recursive: true, force: true });
             }
