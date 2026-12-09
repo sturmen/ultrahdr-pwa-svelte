@@ -62,7 +62,7 @@ This follows "hinge direction alone picks side-by-side or stacked". The table ab
 
 ### Differences from the mocks
 
-- Quality is four segments (Low, Medium, High, Lossless) because the converter has four quality levels. The mocks show a 50 to 100 slider and presets (Max quality, Compatible, Smallest) that have no matching setting.
+- Quality is four buttons (Low, Medium, High, Lossless), the converter's four quality levels (owner decision, 2026-12-09). The mocks show the same.
 - The image is fitted (`contain`), not cropped, so the whole photo is visible.
 - The preview has Remove and full-screen buttons. Full screen opens the existing photo viewer (swipe, zoom, compare).
 - The header shows Pause/Resume next to Cancel while converting. Cancel stops the run now (the current image is marked cancelled, the rest stay queued); Pause finishes the current image first.
@@ -73,7 +73,7 @@ This follows "hinge direction alone picks side-by-side or stacked". The table ab
 
 ### Progress ticks
 
-Ticked screens differ only as listed above or by open points (the settings list). Screens with the Adjust controls stay unticked until the Quality control is decided; the fitted image is also open.
+Ticked screens differ only as listed above or by open points (the settings list). Screens with the Adjust controls stay unticked until image fit (fitted or cropped to fill) is decided.
 
 ### Where unmocked features went
 
