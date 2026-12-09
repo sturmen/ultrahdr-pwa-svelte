@@ -77,15 +77,15 @@ export async function waitForProcessing(page: Page, timeoutMs: number): Promise<
 
   while (Date.now() - startedAt < timeoutMs) {
     const snapshot = await page.evaluate(() => {
-      const resultCards = Array.from(document.querySelectorAll('.result-card'));
-      const completedResults = resultCards.filter(
-        (card) =>
-          !card.classList.contains('pending') && !card.classList.contains('failed'),
+      const items = Array.from(document.querySelectorAll('[data-testid^="queue-item-"]'));
+      const stateOf = (item: Element) => item.getAttribute('data-state') ?? '';
+      const completedResults = items.filter((item) =>
+        ['ready', 'saved', 'outdated'].includes(stateOf(item)),
       ).length;
-      const pendingResults = resultCards.filter((card) =>
-        card.classList.contains('pending'),
+      const pendingResults = items.filter((item) =>
+        ['waiting', 'converting'].includes(stateOf(item)),
       ).length;
-      const errorText = document.querySelector('.error p')?.textContent || null;
+      const errorText = document.querySelector('.error-message')?.textContent || null;
       return { completedResults, pendingResults, errorText };
     });
 
@@ -198,27 +198,8 @@ export async function clearOfflineRuntimeBundle(page: Page): Promise<void> {
   }, OFFLINE_BUNDLE_STORAGE_KEY);
 }
 
-export async function ensureSelectedResults(page: Page): Promise<void> {
-  const toggleSelectionButton = page.getByRole('button', { name: /^(Select All|Clear Selection)$/i }).first();
-  if (!await toggleSelectionButton.isVisible()) {
-    return;
-  }
-
-  const label = (await toggleSelectionButton.textContent())?.trim().toLowerCase();
-  if (label === 'select all') {
-    await toggleSelectionButton.click();
-  }
-}
-
 export async function openExportSheet(page: Page): Promise<void> {
-  await ensureSelectedResults(page);
-  const mobileActionBar = page.getByTestId('mobile-action-bar');
-  if (await mobileActionBar.count()) {
-    await mobileActionBar.getByRole('button', { name: /Export/i }).click();
-  } else {
-    await page.getByRole('button', { name: /^Export/i }).first().click();
-  }
-
+  await page.getByTestId('save-all').click();
   await expect(page.getByTestId('export-sheet')).toBeVisible();
 }
 

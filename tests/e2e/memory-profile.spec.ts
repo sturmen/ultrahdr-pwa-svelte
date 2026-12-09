@@ -137,12 +137,11 @@ async function waitForProcessingDone(page: import('@playwright/test').Page) {
     const start = Date.now();
     while (Date.now() - start < PROCESSING_TIMEOUT) {
         const snapshot = await page.evaluate((stateKey) => {
-            const errorEl = document.querySelector('.error p');
-            const resultCards = Array.from(document.querySelectorAll('.result-card'));
-            const completed = resultCards.filter(
-                (c) => !c.classList.contains('pending') && !c.classList.contains('failed'),
-            ).length;
-            const pending = resultCards.filter((c) => c.classList.contains('pending')).length;
+            const errorEl = document.querySelector('.error-message');
+            const items = Array.from(document.querySelectorAll('[data-testid^="queue-item-"]'));
+            const stateOf = (item: Element) => item.getAttribute('data-state') ?? '';
+            const completed = items.filter((item) => ['ready', 'saved', 'outdated'].includes(stateOf(item))).length;
+            const pending = items.filter((item) => ['waiting', 'converting'].includes(stateOf(item))).length;
             const pipelineState = (window as Record<string, unknown>)[stateKey] as
                 | { phase?: string; error?: { message?: string }; stage?: string }
                 | null;

@@ -70,13 +70,15 @@ async function uploadFiles(page, filePaths, inputSelector = '#file-upload') {
  */
 async function getProcessingSnapshot(page) {
     return await page.evaluate((stateKey) => {
-        const error = document.querySelector('.error p');
-        const resultCards = Array.from(document.querySelectorAll('.result-card'));
-        const completedResults = resultCards.filter(
-            (card) =>
-                !card.classList.contains('pending') && !card.classList.contains('failed')
+        const error = document.querySelector('.error-message');
+        const items = Array.from(document.querySelectorAll('[data-testid^="queue-item-"]'));
+        const stateOf = (item) => item.getAttribute('data-state');
+        const completedResults = items.filter(
+            (item) => ['ready', 'saved', 'outdated'].includes(stateOf(item))
         ).length;
-        const pendingResults = resultCards.filter((card) => card.classList.contains('pending')).length;
+        const pendingResults = items.filter(
+            (item) => ['waiting', 'converting'].includes(stateOf(item))
+        ).length;
         const pipelineState = window[stateKey] || null;
         const mobileInferenceWarningOpen = Boolean(
             document.querySelector('[data-testid="mobile-inference-warning-dialog"]')
@@ -208,20 +210,38 @@ async function dismissWasmRecommendationIfVisible(page) {
     }
 }
 
+const QUEUE_ITEMS = '[data-testid^="queue-item-"]';
+
+async function openSettings(page) {
+    await page.getByTestId('open-settings').click();
+    await expect(page.getByTestId('settings-sheet')).toBeVisible();
+}
+
+async function closeSettings(page) {
+    await page.getByTestId('advanced-settings').getByRole('button', { name: /^Done$/i }).click();
+    await expect(page.getByTestId('settings-sheet')).toHaveCount(0);
+}
+
+async function setSettingsSwitch(page, name, enabled) {
+    await openSettings(page);
+    await page.getByRole('switch', { name }).setChecked(enabled);
+    await closeSettings(page);
+}
+
 async function setStripExifToggle(page, enabled) {
-    await page.waitForFunction(() =>
-        Array.from(document.querySelectorAll('.switch-label'))
-            .some((el) => el.textContent?.includes('Strip EXIF data'))
-    );
-    await page.evaluate((nextValue) => {
-        const label = Array.from(document.querySelectorAll('.switch-label'))
-            .find((el) => el.textContent?.includes('Strip EXIF data'));
-        const container = label?.closest('.control-group.switch-group');
-        const checkbox = container?.querySelector('input[type="checkbox"]');
-        if (!checkbox) throw new Error('Strip EXIF toggle not found');
-        checkbox.checked = nextValue;
-        checkbox.dispatchEvent(new Event('change', { bubbles: true }));
-    }, enabled);
+    await setSettingsSwitch(page, 'Strip EXIF metadata', enabled);
+}
+
+async function setRotation(page, degrees) {
+    await page.locator('#rotation').evaluate((input, value) => {
+        input.value = String(value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    }, degrees);
+}
+
+async function openSaveSheet(page) {
+    await page.getByTestId('save-all').click();
+    await expect(page.getByTestId('export-sheet')).toBeVisible();
 }
 
 /**
@@ -229,12 +249,11 @@ async function setStripExifToggle(page, enabled) {
  */
 async function downloadFirstResult(page) {
     await dismissWasmRecommendationIfVisible(page);
-    // Ensure at least one result is selected before export.
-    const selectAll = page.getByRole('button', { name: /Select All/i });
-    if (await selectAll.count()) {
-        await selectAll.first().click();
+    await openSaveSheet(page);
+    const thisImage = page.getByTestId('export-sheet').getByLabel('This image');
+    if (await thisImage.count()) {
+        await thisImage.check();
     }
-    await page.getByRole('button', { name: /^Export/i }).first().click();
 
     // Listen for the download event
     const downloadPromise = page.waitForEvent('download');
@@ -713,9 +732,9 @@ test.describe('UltraHDR PWA E2E Tests', () => {
             await uploadFiles(page, [SDR_IMAGE]);
             await waitForProcessing(page);
 
-            const resultCards = page.locator('.result-card');
+            const resultCards = page.locator(QUEUE_ITEMS);
             await expect(resultCards).toHaveCount(1);
-            await expect(page.locator('.filename')).toContainText(path.parse(SDR_IMAGE).name);
+            await expect(page.getByTestId('preview-caption')).toContainText(path.parse(SDR_IMAGE).name);
 
             const jpegData = await downloadFirstResult(page);
             expect(jpegData[0]).toBe(0xFF);
@@ -727,24 +746,18 @@ test.describe('UltraHDR PWA E2E Tests', () => {
             test.setTimeout(180_000);
             await page.goto('/');
 
-            const floatingGear = page.getByTestId('floating-gear');
-            if (await floatingGear.count()) {
-                await floatingGear.click();
-            }
+            await openSettings(page);
             await expect(
-                page.locator('.switch-label').filter({ hasText: /High-(Quality|Efficiency) JPEG Encoding/ }),
+                page.getByRole('switch', { name: /High-(Quality|Efficiency) JPEG Encoding/ }),
             ).toHaveCount(0);
-            const doneButton = page.getByRole('button', { name: /^Done$/i });
-            if (await doneButton.count()) {
-                await doneButton.click();
-            }
+            await closeSettings(page);
 
             await uploadFiles(page, [SDR_IMAGE]);
             await waitForProcessing(page);
 
-            const resultCards = page.locator('.result-card');
+            const resultCards = page.locator(QUEUE_ITEMS);
             await expect(resultCards).toHaveCount(1);
-            await expect(page.locator('.filename')).toContainText(path.parse(SDR_IMAGE).name);
+            await expect(page.getByTestId('preview-caption')).toContainText(path.parse(SDR_IMAGE).name);
 
             const jpegData = await downloadFirstResult(page);
             expect(jpegData[0]).toBe(0xFF);
@@ -763,9 +776,9 @@ test.describe('UltraHDR PWA E2E Tests', () => {
                     : PROCESSING_TIMEOUT,
             });
 
-            const resultCards = page.locator('.result-card');
+            const resultCards = page.locator(QUEUE_ITEMS);
             await expect(resultCards).toHaveCount(1);
-            await expect(page.locator('.filename')).toContainText(path.parse(PADDED_STRIDE_HEIC).name);
+            await expect(page.getByTestId('preview-caption')).toContainText(path.parse(PADDED_STRIDE_HEIC).name);
 
             const jpegData = await downloadFirstResult(page);
             expect(jpegData[0]).toBe(0xFF);
@@ -825,7 +838,9 @@ test.describe('UltraHDR PWA E2E Tests', () => {
             await page.goto('/');
 
             const expectedBackendPreference = browserName === 'firefox' ? 'webgl' : 'auto';
+            await openSettings(page);
             await expect(page.getByTestId('backend-preference-select')).toHaveValue(expectedBackendPreference);
+            await closeSettings(page);
             if (isFirefox) {
                 const storedBackendPreference = await page.evaluate(() =>
                     window.localStorage.getItem('ultrahdr:backend-preference:v1')
@@ -839,7 +854,7 @@ test.describe('UltraHDR PWA E2E Tests', () => {
                 timeoutMs: PROCESSING_TIMEOUT,
                 stallTimeoutMs: PROCESSING_STALL_TIMEOUT
             });
-            await expect(page.locator('.result-card')).toHaveCount(1);
+            await expect(page.locator(QUEUE_ITEMS)).toHaveCount(1);
             const jpegData = await downloadFirstResult(page);
             expect(jpegData[0]).toBe(0xFF);
             expect(jpegData[1]).toBe(0xD8);
@@ -883,7 +898,7 @@ test.describe('UltraHDR PWA E2E Tests', () => {
                 await waitForProcessing(page, 1, { acknowledgeInferenceWarning: false });
                 await expect(warningDialog).toHaveCount(0);
                 await expect(page.getByTestId('capability-restriction-banner')).toHaveCount(0);
-                await page.getByRole('button', { name: /^Export/i }).first().click();
+                await openSaveSheet(page);
                 await expect(page.getByTestId('export-capability-restriction')).toHaveCount(0);
                 return;
             }
@@ -892,7 +907,7 @@ test.describe('UltraHDR PWA E2E Tests', () => {
             await acknowledgeMobileInferenceWarningIfVisible(page);
             await waitForProcessing(page, 1, { acknowledgeInferenceWarning: false });
             await expect(page.getByTestId('capability-restriction-banner')).toHaveCount(0);
-            await page.getByRole('button', { name: /^Export/i }).first().click();
+            await openSaveSheet(page);
             await expect(page.getByTestId('export-capability-restriction')).toHaveCount(0);
         });
     });
@@ -909,7 +924,7 @@ test.describe('UltraHDR PWA E2E Tests', () => {
             await waitForProcessing(page, 2);
 
             // Verify both result cards appeared
-            const resultCards = page.locator('.result-card');
+            const resultCards = page.locator(QUEUE_ITEMS);
             await expect(resultCards).toHaveCount(2);
         });
 
@@ -922,7 +937,7 @@ test.describe('UltraHDR PWA E2E Tests', () => {
             await waitForProcessing(page);
 
             // Verify 1 result
-            await expect(page.locator('.result-card')).toHaveCount(1);
+            await expect(page.locator(QUEUE_ITEMS)).toHaveCount(1);
 
             // Add another image via the "Add Images" button
             // The hidden input has id="add-files"
@@ -931,7 +946,7 @@ test.describe('UltraHDR PWA E2E Tests', () => {
             // Wait for second processing
             await waitForProcessing(page, 2);
 
-            await expect(page.locator('.result-card')).toHaveCount(2);
+            await expect(page.locator(QUEUE_ITEMS)).toHaveCount(2);
         });
 
         test('should pause after current file and resume remaining queue items', async ({ page, browserName }) => {
@@ -957,7 +972,7 @@ test.describe('UltraHDR PWA E2E Tests', () => {
                 page.getByTestId('queue-smart-control'),
             );
             await waitForProcessing(page, 2);
-            await expect(page.locator('.result-card')).toHaveCount(2);
+            await expect(page.locator(QUEUE_ITEMS)).toHaveCount(2);
         });
     });
 
@@ -1008,9 +1023,9 @@ test.describe('UltraHDR PWA E2E Tests', () => {
             await waitForProcessing(page);
 
             // Verify a result card appeared
-            const resultCards = page.locator('.result-card');
+            const resultCards = page.locator(QUEUE_ITEMS);
             await expect(resultCards).toHaveCount(1);
-            await expect(page.locator('.filename')).toContainText('test_hdr_jpeg_gainmap');
+            await expect(page.getByTestId('preview-caption')).toContainText('test_hdr_jpeg_gainmap');
 
             // Download result
             const result = await downloadFirstResult(page);
@@ -1029,9 +1044,9 @@ test.describe('UltraHDR PWA E2E Tests', () => {
             await waitForProcessing(page);
 
             // Verify a result card appeared
-            const resultCards = page.locator('.result-card');
+            const resultCards = page.locator(QUEUE_ITEMS);
             await expect(resultCards).toHaveCount(1);
-            await expect(page.locator('.filename')).toContainText('test_hdr_heif_gainmap');
+            await expect(page.getByTestId('preview-caption')).toContainText('test_hdr_heif_gainmap');
 
             // Download result
             const result = await downloadFirstResult(page);
@@ -1047,9 +1062,9 @@ test.describe('UltraHDR PWA E2E Tests', () => {
             await uploadFiles(page, [HDR_INTENT_HIF]);
             await waitForProcessing(page);
 
-            const resultCards = page.locator('.result-card');
+            const resultCards = page.locator(QUEUE_ITEMS);
             await expect(resultCards).toHaveCount(1);
-            await expect(page.locator('.filename')).toContainText('test_hdr_no_gain_map');
+            await expect(page.getByTestId('preview-caption')).toContainText('test_hdr_no_gain_map');
 
             const result = await downloadFirstResult(page);
             expect(result[0]).toBe(0xFF);
@@ -1062,9 +1077,9 @@ test.describe('UltraHDR PWA E2E Tests', () => {
             await uploadFiles(page, [DAVINCI_HDR_JPEG]);
             await waitForProcessing(page);
 
-            const resultCards = page.locator('.result-card');
+            const resultCards = page.locator(QUEUE_ITEMS);
             await expect(resultCards).toHaveCount(1);
-            await expect(page.locator('.filename')).toContainText('test_hdr_jpeg_davinci_resolve');
+            await expect(page.getByTestId('preview-caption')).toContainText('test_hdr_jpeg_davinci_resolve');
 
             const result = await downloadFirstResult(page);
             expect(result[0]).toBe(0xFF);
@@ -1077,9 +1092,9 @@ test.describe('UltraHDR PWA E2E Tests', () => {
             await uploadFiles(page, [DAVINCI_HDR_HEIC]);
             await waitForProcessing(page);
 
-            const resultCards = page.locator('.result-card');
+            const resultCards = page.locator(QUEUE_ITEMS);
             await expect(resultCards).toHaveCount(1);
-            await expect(page.locator('.filename')).toContainText('test_hdr_heif_davinci_resolve');
+            await expect(page.getByTestId('preview-caption')).toContainText('test_hdr_heif_davinci_resolve');
 
             const result = await downloadFirstResult(page);
             expect(result[0]).toBe(0xFF);
@@ -1153,16 +1168,7 @@ test.describe('UltraHDR PWA E2E Tests', () => {
             const preservedResult = await downloadFirstResult(page);
             const preservedSize = preservedResult.length;
 
-            // Now enable "Discard existing gain map(s)" toggle by label text.
-            await page.evaluate(() => {
-                const label = Array.from(document.querySelectorAll('.switch-label'))
-                    .find((el) => el.textContent?.includes('Discard existing gain map(s)'));
-                const container = label?.closest('.control-group.switch-group');
-                const checkbox = container?.querySelector('input[type="checkbox"]');
-                if (!checkbox) throw new Error('Discard gain map toggle not found');
-                checkbox.checked = true;
-                checkbox.dispatchEvent(new Event('change', { bubbles: true }));
-            });
+            await setSettingsSwitch(page, 'Discard existing gain maps', true);
 
             await waitForReprocessing(page, { timeoutMs: processingTimeoutMs });
 
@@ -1187,8 +1193,8 @@ test.describe('UltraHDR PWA E2E Tests', () => {
             await waitForProcessing(page, 1, { timeoutMs: processingTimeoutMs });
             const unrotatedResult = await downloadFirstResult(page);
 
-            // Now apply 90° rotation via the "Rotate Right" button
-            await page.click('button[title="Rotate Right"]');
+            // Now apply 90° rotation with the Rotation slider
+            await setRotation(page, 90);
 
             // Wait for re-processing to start (results clear) and finish
             await waitForReprocessing(page, { timeoutMs: processingTimeoutMs });
@@ -1293,7 +1299,7 @@ test.describe('UltraHDR PWA E2E Tests', () => {
                     await uploadFiles(page, [fixturePath]);
                     await waitForProcessing(page, 1, { timeoutMs: processingTimeoutMs });
 
-                    await page.click('button[title="Rotate Right"]');
+                    await setRotation(page, 90);
                     await waitForReprocessing(page, { timeoutMs: processingTimeoutMs });
 
                     const rotatedResult = await downloadFirstResult(page);
@@ -1423,29 +1429,24 @@ test.describe('UltraHDR PWA E2E Tests', () => {
             await uploadFiles(page, [SDR_IMAGE]);
             await waitForProcessing(page);
 
-            // Verify all controls are present
+            // Adjust controls sit beside the preview
             await expect(page.locator('#boost')).toBeVisible();
             await expect(page.locator('#boost')).toHaveValue('3');
             await expect(page.locator('#boost')).toHaveAttribute('min', /^(0|0\.0)$/);
             await expect(page.locator('#boost')).toHaveAttribute('max', /^(5|5\.0)$/);
-            await expect(page.locator('#quality')).toBeVisible();
+            await expect(page.locator('#rotation')).toBeVisible();
+            await expect(page.getByTestId('quality-high')).toBeChecked();
             await expect(page.getByLabel(/performance mode/i)).toHaveCount(0);
-
-            // Verify toggle switches
-            await expect(page.locator('.switch-label').filter({ hasText: 'Discard existing gain map(s)' })).toBeVisible();
-            await expect(page.locator('.switch-label').filter({ hasText: 'Strip EXIF data' })).toBeVisible();
-
-            // Verify rotation buttons
-            await expect(page.locator('button:has-text("Left")')).toBeVisible();
-            await expect(page.locator('button:has-text("Right")')).toBeVisible();
-
-            // Verify action buttons
-            await expect(page.locator('text=Add Images')).toBeVisible();
-            await expect(page.getByRole('button', { name: /^Clear$/i })).toBeVisible();
-            await expect(page.locator('text=Start Over')).toHaveCount(0);
-            await expect(page.getByRole('button', { name: /Discard all/i })).toHaveCount(0);
-            await expect(page.getByRole('button', { name: /Settings/i })).toHaveCount(0);
+            await expect(page.getByTestId('header-add')).toBeVisible();
+            await expect(page.getByTestId('save-all')).toBeVisible();
             await expect(page.getByRole('button', { name: /Start Over/i })).toHaveCount(0);
+
+            // Settings sheet holds the rest
+            await openSettings(page);
+            await expect(page.locator('#quality')).toBeVisible();
+            await expect(page.getByRole('switch', { name: 'Discard existing gain maps' })).toBeVisible();
+            await expect(page.getByRole('switch', { name: 'Strip EXIF metadata' })).toBeVisible();
+            await expect(page.getByTestId('results-discard-all')).toBeVisible();
         });
 
         test('should display JPEG quality options', async ({ page }) => {
@@ -1453,15 +1454,40 @@ test.describe('UltraHDR PWA E2E Tests', () => {
             await uploadFiles(page, [SDR_IMAGE]);
             await waitForProcessing(page);
 
-            const qualitySelect = page.locator('#quality');
+            for (const label of ['Low', 'Medium', 'High', 'Lossless']) {
+                await expect(page.getByRole('radio', { name: label })).toBeVisible();
+            }
 
-            // Verify quality options
-            const options = qualitySelect.locator('option');
-            await expect(options).toHaveCount(4);
-            await expect(options.nth(0)).toHaveText('Lossless');
-            await expect(options.nth(1)).toHaveText('High');
-            await expect(options.nth(2)).toHaveText('Medium');
-            await expect(options.nth(3)).toHaveText('Low');
+            await openSettings(page);
+            const options = page.locator('#quality option');
+            await expect(options).toHaveText(['Low', 'Medium', 'High', 'Lossless']);
+        });
+    });
+
+    test.describe('Compare Preview', () => {
+        test('drags and steps the SDR/HDR divider and opens full screen without moving it', async ({ page }) => {
+            test.setTimeout(180_000);
+            await page.goto('/');
+            await uploadFiles(page, [SDR_IMAGE]);
+            await waitForProcessing(page);
+
+            const divider = page.getByTestId('compare-divider');
+            await expect(divider).toHaveAttribute('aria-valuenow', '50');
+            const stage = await page.getByTestId('preview-hdr').locator('..').boundingBox();
+            const handle = await divider.boundingBox();
+            await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+            await page.mouse.down();
+            await page.mouse.move(stage.x + stage.width * 0.25, handle.y + handle.height / 2, { steps: 4 });
+            await page.mouse.up();
+            await expect(divider).toHaveAttribute('aria-valuenow', '25');
+
+            await divider.focus();
+            await page.keyboard.press('ArrowRight');
+            await expect(divider).toHaveAttribute('aria-valuenow', '30');
+
+            await page.getByTestId('preview-expand').click();
+            await expect(page.getByTestId('photo-viewer-modal')).toBeVisible();
+            await expect(divider).toHaveAttribute('aria-valuenow', '30');
         });
     });
 
@@ -1475,9 +1501,8 @@ test.describe('UltraHDR PWA E2E Tests', () => {
 
             // Verify the drop zone is visible
             await expect(page.getByTestId('upload-drop-zone')).toBeVisible();
-            await expect(
-                page.getByText(/drag and drop images, or click to upload|tap to upload images/i),
-            ).toBeVisible();
+            await expect(page.getByRole('button', { name: 'Add images' })).toBeVisible();
+            await expect(page.getByTestId('empty-pickers')).toBeVisible();
         });
 
         test('should show supported formats', async ({ page }, testInfo) => {
@@ -1487,7 +1512,7 @@ test.describe('UltraHDR PWA E2E Tests', () => {
                 ...expectedStartupRuntimePolicyForProject(testInfo.project.name),
             });
 
-            await expect(page.getByText('Supports JPG, PNG, WebP, HEIC, HEIF, HIF, and TIFF')).toBeVisible();
+            await expect(page.getByText('HEIC, JPEG, PNG, TIFF, WebP')).toBeVisible();
         });
     });
 });

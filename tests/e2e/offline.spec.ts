@@ -122,9 +122,9 @@ test.describe('Offline Mode', () => {
             throw error;
         }
 
-        await expect(page.locator('.result-card')).toHaveCount(1);
+        await expect(page.locator('[data-testid^="queue-item-"]')).toHaveCount(1);
         await openExportSheet(page);
-        await expect(page.getByText(/1 item\(s\) selected\./i)).toBeVisible();
+        await expect(page.getByTestId('save-files')).toHaveText('Download');
 
         if (config.shouldAssertDownload) {
             await assertOfflineDownload(page);

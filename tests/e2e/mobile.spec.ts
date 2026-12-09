@@ -77,9 +77,11 @@ async function waitForProcessingWithTimeout(
 
   while (Date.now() - startedAt < timeoutMs) {
     const snapshot = await page.evaluate(() => {
-      const results = document.querySelectorAll('.result-card').length;
-      const loading = document.querySelector('.results-container')?.classList.contains('loading') || false;
-      const errorText = document.querySelector('.error p')?.textContent || null;
+      const items = Array.from(document.querySelectorAll('[data-testid^="queue-item-"]'));
+      const stateOf = (item: Element) => item.getAttribute('data-state') ?? '';
+      const results = items.filter((item) => ['ready', 'saved', 'outdated'].includes(stateOf(item))).length;
+      const loading = items.some((item) => ['waiting', 'converting'].includes(stateOf(item)));
+      const errorText = document.querySelector('.error-message')?.textContent || null;
       return { results, loading, errorText };
     });
 
@@ -221,30 +223,24 @@ test.describe('Mobile smoke tests', () => {
     await uploadSingleFile(page, uploadImagePath);
     await waitForProcessingWithTimeout(page, 1, processingTimeoutMs);
 
-    await expect(page.getByTestId('tab-convert')).toBeVisible();
-    await expect(page.getByTestId('tab-results')).toBeVisible();
-    await expect(page.getByTestId('tab-results')).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByTestId('floating-gear')).toBeVisible();
-    await expect(page.getByTestId('mobile-action-bar')).toBeVisible();
-    await expect(
-      page.getByTestId('mobile-action-bar').getByRole('button', { name: /Export/i }),
-    ).toBeVisible();
-    await expect(
-      page.getByTestId('mobile-action-bar').getByRole('button', { name: /^Discard all$/i }),
-    ).toBeVisible();
-    await expect(page.getByTestId('mobile-results-tools')).toBeVisible();
-    await expect(page.getByTestId('results-rotate-left')).toBeVisible();
-    await expect(page.getByTestId('results-rotate-right')).toBeVisible();
-    await expect(page.getByTestId('results-reprocess-btn')).toHaveCount(0);
-    await page.getByTestId('results-rotate-right').click();
-    await expect(page.getByTestId('results-reprocess-btn')).toBeVisible();
+    await expect(page.getByTestId('editor-shell')).toHaveAttribute('data-layout', 'compact');
+    await expect(page.getByTestId('compare-divider')).toBeVisible();
+    await expect(page.getByTestId('open-settings')).toBeVisible();
+    await expect(page.getByTestId('header-add')).toBeVisible();
+    await expect(page.getByTestId('save-all')).toBeVisible();
+    await expect(page.getByTestId('stale-reprocess-prompt')).toHaveCount(0);
 
-    await page.getByTestId('tab-convert').click();
-    await expect(page.getByRole('button', { name: 'Add Images' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Discard all$/i })).toHaveCount(0);
+    await page.getByTestId('open-adjust').click();
+    await expect(page.locator('#rotation')).toBeVisible();
+    await expect(page.getByTestId('compare-divider')).toBeVisible();
+    await page.locator('#rotation').evaluate((input) => {
+      (input as HTMLInputElement).value = '90';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await expect(page.getByTestId('stale-reprocess-prompt')).toBeVisible();
+    await page.getByTestId('adjust-region').getByRole('button', { name: /^Done$/i }).click();
 
-    await page.getByTestId('tab-results').click();
-    await expect(page.locator('.result-card')).toHaveCount(1);
+    await expect(page.locator('[data-testid^="queue-item-"]')).toHaveCount(1);
 
     const viewportFits = await page.evaluate(() => {
       const root = document.documentElement;
@@ -259,7 +255,7 @@ test.describe('Mobile smoke tests', () => {
     await waitForProcessingWithTimeout(page, 1, processingTimeoutMs);
     await expectQueueLaunchBreadcrumbs(page, 1);
 
-    await page.getByTestId('tab-convert').click();
+    await page.getByTestId('open-adjust').click();
     await setHdrStrengthStops(page, '4.0');
 
     await expect(page.getByTestId('stale-reprocess-prompt')).toBeVisible();
@@ -279,7 +275,7 @@ test.describe('Mobile smoke tests', () => {
     await waitForProcessingWithTimeout(page, 1, processingTimeoutMs);
     await expectQueueLaunchBreadcrumbs(page, 1);
 
-    await page.getByTestId('tab-convert').click();
+    await page.getByTestId('open-adjust').click();
     await setHdrStrengthStops(page, '4.0');
 
     await expect(page.getByTestId('stale-reprocess-prompt')).toBeVisible();
@@ -305,10 +301,10 @@ test.describe('Mobile smoke tests', () => {
     await waitForProcessingWithTimeout(page, 1, processingTimeoutMs);
     await dismissWasmRecommendationIfVisible(page);
 
-    await page.getByTestId('mobile-action-bar').getByRole('button', { name: /export/i }).click();
+    await page.getByTestId('save-all').click();
     await expect(page.getByTestId('export-sheet')).toBeVisible();
-    await expect(page.getByText(/1 item\(s\) selected/i)).toBeVisible();
-    await expect(page.locator('.share-btn')).toHaveCount(0);
+    await expect(page.getByTestId('save-files')).toHaveText('Download');
+    await expect(page.getByTestId('save-share')).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Download/i })).toBeVisible();
   });
 
@@ -331,11 +327,9 @@ test.describe('Mobile smoke tests', () => {
     await waitForProcessingWithTimeout(page, 1, overrideProcessingTimeoutMs);
     await dismissWasmRecommendationIfVisible(page);
 
-    await page.getByTestId('tab-convert').click();
     await expect(page.getByTestId('capability-restriction-banner')).toHaveCount(0);
 
-    await page.getByTestId('tab-results').click();
-    await page.getByTestId('mobile-action-bar').getByRole('button', { name: /export/i }).click();
+    await page.getByTestId('save-all').click();
     await expect(page.getByTestId('export-capability-restriction')).toHaveCount(0);
   });
 });
