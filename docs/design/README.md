@@ -15,6 +15,7 @@ Target design for the redesign, and the checklist for tracking how much of it is
 - **Three parts everywhere:** image, queue, adjustments. Layouts differ only in where the parts sit.
 - **The layout follows the window, not the device.** It re-flows live while resizing, rotating or folding. Selection, divider position and scroll position survive every switch.
 - **Hinge rule.** When a hinge splits the window, the image takes one side and everything touchable takes the other. Nothing crosses the hinge. Hinge direction alone picks side-by-side or stacked.
+- **Defaults and per-image settings.** Settings holds the defaults. When an image is processed, the defaults in force are written into that image as its own settings. Adjust edits the selected image's settings only, so one problem image can be overridden without touching the rest. Changing a default later affects images processed after that, not ones already processed.
 - **Minimal copy.** Labels and states only.
 
 ## Look
