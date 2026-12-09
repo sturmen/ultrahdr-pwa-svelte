@@ -29,7 +29,7 @@ one amber accent `#ffb224` with dark text on it. Type is Inter.
 |---|---|
 | Compact | Viewport narrower than 600 px |
 | Unfolded | Two horizontal viewport segments (vertical hinge): Galaxy Z Fold8, iPhone Duo |
-| Half-open | Two vertical viewport segments and the device posture is folded |
+| Half-open | Two vertical viewport segments, or the device posture is folded |
 | Medium | 600 to 1000 px without a hinge |
 | Expanded | 1000 px and wider |
 
@@ -65,7 +65,7 @@ This follows "hinge direction alone picks side-by-side or stacked". The table ab
 - Quality is four buttons (Low, Medium, High, Lossless), the converter's four quality levels (owner decision, 2026-12-09). The mocks show the same.
 - The image is fitted whole (`contain`), never cropped (owner decision, 2026-12-09). The mock artwork fills its area only because it has no fixed shape.
 - The preview has Remove and full-screen buttons. Full screen opens the existing photo viewer (swipe, zoom, compare).
-- The header shows Pause/Resume next to Cancel while converting. Cancel stops the run now (the current image is marked cancelled, the rest stay queued); Pause finishes the current image first.
+- The header shows Pause/Resume next to Cancel while converting (owner decision, 2026-12-09). Cancel stops the run now (the current image is marked cancelled, the rest stay queued); Pause finishes the current image first.
 - Settings stays in the header in every layout (the mocks only show it in compact). In compact it is hidden while converting, as in the mock.
 - The caption shows output size instead of pixel dimensions, which the app does not read.
 - Ready thumbnails have no mark; saved ones show a check. The two compact mocks disagree on this.
