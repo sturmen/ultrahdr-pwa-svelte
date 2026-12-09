@@ -1484,6 +1484,42 @@ test.describe('UltraHDR PWA E2E Tests', () => {
         });
     });
 
+    test.describe('Compare Preview geometry', () => {
+        test('confines the divider line to the fitted photo and clear of the badges and buttons', async ({ page }) => {
+            test.setTimeout(180_000);
+            await page.goto('/');
+            await uploadFiles(page, [SDR_IMAGE]);
+            await waitForProcessing(page);
+
+            const stage = await page.getByTestId('compare-photo').locator('..').boundingBox();
+            const photo = await page.getByTestId('compare-photo').boundingBox();
+            const line = await page.getByTestId('compare-divider-line').boundingBox();
+            const natural = await page.getByTestId('preview-hdr').evaluate((img) => ({
+                width: (img as HTMLImageElement).naturalWidth,
+                height: (img as HTMLImageElement).naturalHeight,
+            }));
+
+            expect(photo.width / photo.height).toBeCloseTo(natural.width / natural.height, 1);
+            expect(photo.x).toBeGreaterThanOrEqual(stage.x - 1);
+            expect(photo.y).toBeGreaterThanOrEqual(stage.y - 1);
+            expect(photo.x + photo.width).toBeLessThanOrEqual(stage.x + stage.width + 1);
+            expect(photo.y + photo.height).toBeLessThanOrEqual(stage.y + stage.height + 1);
+            expect(line.y).toBeCloseTo(photo.y, 0);
+            expect(line.height).toBeCloseTo(photo.height, 0);
+
+            const overlaps = (a, b) =>
+                a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+            for (const other of [
+                page.getByText('SDR', { exact: true }),
+                page.getByText('HDR', { exact: true }),
+                page.getByTestId('preview-remove'),
+                page.getByTestId('preview-expand'),
+            ]) {
+                expect(overlaps(line, await other.boundingBox())).toBe(false);
+            }
+        });
+    });
+
     test.describe('Drop Zone', () => {
         test('should show drop zone on initial load', async ({ page }, testInfo) => {
             test.setTimeout(180_000);

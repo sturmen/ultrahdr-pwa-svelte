@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dividerFromPointer, dividerFromKey } from '../ui/compare-divider.ts';
+import { containRect, dividerFromPointer, dividerFromKey } from '../ui/compare-divider.ts';
 import { choosePreviewSources } from '../ui/preview-sources.ts';
 
 describe('compare divider', () => {
@@ -20,6 +20,41 @@ describe('compare divider', () => {
     expect(dividerFromKey('Home', 50)).toBe(0);
     expect(dividerFromKey('End', 50)).toBe(100);
     expect(dividerFromKey('Enter', 50)).toBeNull();
+  });
+});
+
+describe('contain rect', () => {
+  it('letterboxes a wide photo vertically', () => {
+    expect(containRect({ width: 400, height: 800 }, { width: 200, height: 100 })).toEqual({
+      left: 0,
+      top: 300,
+      width: 400,
+      height: 200,
+    });
+  });
+
+  it('pillarboxes a tall photo horizontally', () => {
+    expect(containRect({ width: 800, height: 400 }, { width: 100, height: 200 })).toEqual({
+      left: 300,
+      top: 0,
+      width: 200,
+      height: 400,
+    });
+  });
+
+  it('fills the box when the aspect ratios match', () => {
+    expect(containRect({ width: 300, height: 200 }, { width: 3, height: 2 })).toEqual({
+      left: 0,
+      top: 0,
+      width: 300,
+      height: 200,
+    });
+  });
+
+  it('falls back to the whole box until the photo size is known', () => {
+    const box = { left: 0, top: 0, width: 300, height: 200 };
+    expect(containRect({ width: 300, height: 200 }, { width: 0, height: 0 })).toEqual(box);
+    expect(containRect({ width: 300, height: 200 }, { width: 10, height: 0 })).toEqual(box);
   });
 });
 

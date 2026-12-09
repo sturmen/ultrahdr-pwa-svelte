@@ -27,3 +27,27 @@ export function dividerFromKey(key: string, current: number): number | null {
   const step = KEY_STEPS[key];
   return step === undefined ? null : clampPercent(current + step);
 }
+
+interface Size {
+  width: number;
+  height: number;
+}
+
+export interface Rect extends Size {
+  left: number;
+  top: number;
+}
+
+/**
+ * Where a photo of `natural` size lands when fitted whole (`object-fit: contain`)
+ * and centred in `box`. Until the photo size is known this is the whole box.
+ */
+export function containRect(box: Size, natural: Size): Rect {
+  if (!(natural.width > 0 && natural.height > 0)) {
+    return { left: 0, top: 0, width: box.width, height: box.height };
+  }
+  const scale = Math.min(box.width / natural.width, box.height / natural.height);
+  const width = natural.width * scale;
+  const height = natural.height * scale;
+  return { left: (box.width - width) / 2, top: (box.height - height) / 2, width, height };
+}

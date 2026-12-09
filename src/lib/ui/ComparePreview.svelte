@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import Icon from './Icon.svelte';
-  import { dividerFromKey, dividerFromPointer } from './compare-divider.ts';
+  import { containRect, dividerFromKey, dividerFromPointer, type Rect } from './compare-divider.ts';
   import { choosePreviewSources, supportsDynamicRangeLimit, type PreviewCardLike } from './preview-sources.ts';
 
   interface Card extends PreviewCardLike {
@@ -34,12 +34,33 @@
 
   const rangeLimit = supportsDynamicRangeLimit();
   let stage: HTMLDivElement | null = $state(null);
+  let photo: HTMLDivElement | null = $state(null);
+  let stageSize = $state({ width: 0, height: 0 });
+  let naturalSize = $state({ width: 0, height: 0 });
   let dragging = $state(false);
   let fullOutputUrl = $state('');
   let loadedKey = '';
   let loadRun = 0;
 
   let sources = $derived(card ? choosePreviewSources(card, fullOutputUrl, rangeLimit) : null);
+  let photoRect: Rect = $derived(containRect(stageSize, naturalSize));
+
+  function measureStage() {
+    if (stage) stageSize = { width: stage.clientWidth, height: stage.clientHeight };
+  }
+
+  function measureNatural(event: Event) {
+    const image = event.currentTarget as HTMLImageElement;
+    naturalSize = { width: image.naturalWidth, height: image.naturalHeight };
+  }
+
+  $effect(() => {
+    if (!stage) return;
+    measureStage();
+    const observer = new ResizeObserver(measureStage);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  });
 
   function releaseFullOutput() {
     if (fullOutputUrl) URL.revokeObjectURL(fullOutputUrl);
@@ -65,8 +86,8 @@
   });
 
   function moveTo(clientX: number) {
-    if (!stage) return;
-    const next = dividerFromPointer(clientX, stage.getBoundingClientRect());
+    if (!photo) return;
+    const next = dividerFromPointer(clientX, photo.getBoundingClientRect());
     if (next !== null) divider = next;
   }
 
@@ -109,34 +130,50 @@
       onpointercancel={handlePointerUp}
       role="presentation"
     >
-      <img class="layer hdr" src={sources.hdrSrc} alt={card.previewAlt} data-testid="preview-hdr" draggable="false" />
-      {#if sources.compare}
+      <div
+        class="photo"
+        bind:this={photo}
+        data-testid="compare-photo"
+        style={`left: ${photoRect.left}px; top: ${photoRect.top}px; width: ${photoRect.width}px; height: ${photoRect.height}px;`}
+      >
         <img
-          class="layer sdr"
-          class:limited={sources.sdrLimited}
-          src={sources.sdrSrc}
-          alt=""
-          aria-hidden="true"
-          data-testid="preview-sdr"
+          class="layer hdr"
+          src={sources.hdrSrc}
+          alt={card.previewAlt}
+          data-testid="preview-hdr"
           draggable="false"
-          style={`clip-path: inset(0 ${100 - divider}% 0 0);`}
+          onload={measureNatural}
         />
-        <div class="divider-line" style={`left: ${divider}%;`} aria-hidden="true"></div>
-        <button
-          type="button"
-          class="divider-handle"
-          style={`left: ${divider}%;`}
-          role="slider"
-          aria-label="Drag to compare SDR and HDR"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          aria-valuenow={Math.round(divider)}
-          aria-valuetext={`SDR ${Math.round(divider)}%`}
-          data-testid="compare-divider"
-          onkeydown={handleKeyDown}
-        >
-          <Icon name="compare" />
-        </button>
+        {#if sources.compare}
+          <img
+            class="layer sdr"
+            class:limited={sources.sdrLimited}
+            src={sources.sdrSrc}
+            alt=""
+            aria-hidden="true"
+            data-testid="preview-sdr"
+            draggable="false"
+            style={`clip-path: inset(0 ${100 - divider}% 0 0);`}
+          />
+          <div class="divider-line" data-testid="compare-divider-line" style={`left: ${divider}%;`} aria-hidden="true"></div>
+          <button
+            type="button"
+            class="divider-handle"
+            style={`left: ${divider}%;`}
+            role="slider"
+            aria-label="Drag to compare SDR and HDR"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow={Math.round(divider)}
+            aria-valuetext={`SDR ${Math.round(divider)}%`}
+            data-testid="compare-divider"
+            onkeydown={handleKeyDown}
+          >
+            <Icon name="compare" />
+          </button>
+        {/if}
+      </div>
+      {#if sources.compare}
         <span class="tag sdr-tag" aria-hidden="true">SDR</span>
         <span class="tag hdr-tag" aria-hidden="true">HDR</span>
       {:else if statusText}
@@ -199,6 +236,10 @@
 
   .stage.dragging {
     cursor: ew-resize;
+  }
+
+  .photo {
+    position: absolute;
   }
 
   .layer {
