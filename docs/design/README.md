@@ -63,7 +63,7 @@ This follows "hinge direction alone picks side-by-side or stacked". The table ab
 ### Differences from the mocks
 
 - Quality is four buttons (Low, Medium, High, Lossless), the converter's four quality levels (owner decision, 2026-12-09). The mocks show the same.
-- The image is fitted (`contain`), not cropped, so the whole photo is visible.
+- The image is fitted whole (`contain`), never cropped (owner decision, 2026-12-09). The mock artwork fills its area only because it has no fixed shape.
 - The preview has Remove and full-screen buttons. Full screen opens the existing photo viewer (swipe, zoom, compare).
 - The header shows Pause/Resume next to Cancel while converting. Cancel stops the run now (the current image is marked cancelled, the rest stay queued); Pause finishes the current image first.
 - Settings stays in the header in every layout (the mocks only show it in compact). In compact it is hidden while converting, as in the mock.
@@ -73,7 +73,7 @@ This follows "hinge direction alone picks side-by-side or stacked". The table ab
 
 ### Progress ticks
 
-Ticked screens differ only as listed above or by open points (the settings list). Screens with the Adjust controls stay unticked until image fit (fitted or cropped to fill) is decided.
+Ticked screens differ only as listed above or by open points (the settings list).
 
 ### Where unmocked features went
 
@@ -89,7 +89,7 @@ Tick a screen when the app matches its mock in structure, wording and states at 
 
 ### compact
 
-- [ ] Implemented
+- [x] Implemented
 
 Image on top with the SDR/HDR divider, thumbnail strip, Adjust and Save all at thumb reach.
 
@@ -99,7 +99,7 @@ Image on top with the SDR/HDR divider, thumbnail strip, Adjust and Save all at t
 
 ### unfolded-two-pane
 
-- [ ] Implemented
+- [x] Implemented
 
 Vertical hinge. Image on one side, queue and controls on the other. Nothing crosses the hinge.
 
@@ -109,7 +109,7 @@ Vertical hinge. Image on one side, queue and controls on the other. Nothing cros
 
 ### half-open-tabletop
 
-- [ ] Implemented
+- [x] Implemented
 
 Horizontal hinge, device partly folded. Image on the upright half, everything touchable on the flat half.
 
@@ -119,7 +119,7 @@ Horizontal hinge, device partly folded. Image on the upright half, everything to
 
 ### expanded-three-column
 
-- [ ] Implemented
+- [x] Implemented
 
 Queue, image, and an Adjust inspector.
 
@@ -135,7 +135,7 @@ Not applicable: no visionOS web layout.
 
 ### compact-adjust-sheet
 
-- [ ] Implemented
+- [x] Implemented
 
 Adjust opens as a sheet over the lower half; the image stays visible. Presets above the sliders.
 
@@ -175,7 +175,7 @@ Global settings in four groups: Output, Metadata, Gain map, Advanced.
 
 ### medium-two-pane
 
-- [ ] Implemented
+- [x] Implemented
 
 Two panes with a normal gutter: image, then queue, adjustments and Save all.
 
@@ -185,7 +185,7 @@ Two panes with a normal gutter: image, then queue, adjustments and Save all.
 
 ### iphone-duo-landscape
 
-- [ ] Implemented
+- [x] Implemented
 
 iPhone Duo inner screen, 1.42:1, hinge vertical (drawn at 890 x 626 pt, derived from 2670 x 1878 px; point size unconfirmed).
 
@@ -195,7 +195,7 @@ iPhone Duo inner screen, 1.42:1, hinge vertical (drawn at 890 x 626 pt, derived 
 
 ### iphone-duo-portrait
 
-- [ ] Implemented
+- [x] Implemented
 
 iPhone Duo inner screen rotated, 1:1.42, hinge horizontal.
 
@@ -205,7 +205,7 @@ iPhone Duo inner screen rotated, 1:1.42, hinge horizontal.
 
 ### z-fold8-ultra-portrait
 
-- [ ] Implemented
+- [x] Implemented
 
 Galaxy Z Fold8 Ultra inner screen, 9:10, hinge vertical (752 x 835 CSS px from 2256 x 2504 px).
 
@@ -215,7 +215,7 @@ Galaxy Z Fold8 Ultra inner screen, 9:10, hinge vertical (752 x 835 CSS px from 2
 
 ### z-fold8-ultra-landscape
 
-- [ ] Implemented
+- [x] Implemented
 
 Galaxy Z Fold8 Ultra inner screen rotated, 10:9, hinge horizontal.
 
