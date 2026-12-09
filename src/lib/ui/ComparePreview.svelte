@@ -72,6 +72,8 @@
 
   function handlePointerDown(event: PointerEvent) {
     if (!sources?.compare || event.button !== 0) return;
+    // Pointer capture would swallow clicks on the Remove and full-screen buttons.
+    if ((event.target as Element | null)?.closest?.('.tools')) return;
     dragging = true;
     (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
     moveTo(event.clientX);
