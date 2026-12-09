@@ -315,3 +315,97 @@ pub fn quantize_gain_map(values: &[f32], width: u32, height: u32, on_warning: &F
     let pixels = image::DynamicImage::ImageLuma8(image).into_rgba8().into_raw();
     Ok(Raster { width, height, pixels, channels: 4 })
 }
+
+use crate::processing::hdr_stream::{
+    ffi as heif_sys, ffi_aux as heif_aux, heif_context::{Context as HeifContext, ok as heif_ok},
+    heif_handle::Handle as HeifHandle, heif_image::{Channel as HeifChannel, Image as HeifImage},
+};
+
+/// `heif_chroma_interleaved_RRGGBBAA_LE`; upstream declares it for its tests only.
+const HEIF_CHROMA_INTERLEAVED_RRGGBBAA_LE: heif_sys::heif_chroma = 15;
+
+unsafe extern "C" {
+    fn heif_image_handle_get_list_of_thumbnail_IDs(
+        handle: *const heif_sys::heif_image_handle, ids: *mut heif_sys::heif_item_id, count: core::ffi::c_int,
+    ) -> core::ffi::c_int;
+    fn heif_image_handle_get_thumbnail(
+        handle: *const heif_sys::heif_image_handle, id: heif_sys::heif_item_id,
+        out: *mut *mut heif_sys::heif_image_handle,
+    ) -> heif_sys::heif_error;
+}
+
+fn heif_raster(width: u32, height: u32, rgba: Vec<u8>) -> Raster {
+    Raster { width, height, pixels: rgba, channels: 4 }
+}
+
+/// The HEIF primary image as RGBA8, with libheif's item transformations applied.
+#[wasm_bindgen]
+pub fn decode_heif(input: &[u8]) -> Result<Raster, JsValue> {
+    let decoded = crate::decode_heif::decode_heif_bytes(input).map_err(error)?;
+    Ok(heif_raster(decoded.width, decoded.height, decoded.rgba))
+}
+
+/// The gain map of a gain-map HEIF as RGBA8, or `undefined` if it has none.
+#[wasm_bindgen]
+pub fn decode_heif_gain_map(input: &[u8]) -> Option<Raster> {
+    let source = crate::decode_heif::decode_heif_gain_map_source(input).ok()?;
+    Some(heif_raster(source.gain_map.width, source.gain_map.height, source.gain_map.rgba))
+}
+
+/// The primary image's first thumbnail as RGBA8, else the primary image.
+#[wasm_bindgen]
+pub fn decode_heif_preview(input: &[u8]) -> Result<Raster, JsValue> {
+    let context = HeifContext::read(input).ok_or_else(|| error("libheif: could not read the file"))?;
+    let primary = context.primary().ok_or_else(|| error("libheif: no primary image"))?;
+    let mut id = 0;
+    let mut thumbnail = std::ptr::null_mut();
+    // SAFETY: valid handle; libheif writes at most one ID and an owned handle on success.
+    let found = unsafe {
+        heif_image_handle_get_list_of_thumbnail_IDs(primary.raw(), &mut id, 1) == 1
+            && heif_ok(heif_image_handle_get_thumbnail(primary.raw(), id, &mut thumbnail)).is_some()
+    };
+    let handle = if found { HeifHandle::from_raw(thumbnail) } else { None }.unwrap_or(primary);
+    let image = handle.decode_rgba8().ok_or_else(|| error("libheif: could not decode the image to RGBA"))?;
+    Ok(heif_raster(image.width, image.height, image.rgba))
+}
+
+/// Tightly packed little-endian RGBA16 rows and their significant bits.
+#[wasm_bindgen]
+pub struct HeifRgba16 {
+    pub width: u32,
+    pub height: u32,
+    pub bits_per_pixel: u8,
+    pixels: Vec<u8>,
+}
+
+#[wasm_bindgen]
+impl HeifRgba16 {
+    pub fn rgba16(&self) -> Uint8Array { Uint8Array::from(self.pixels.as_slice()) }
+}
+
+/// The HEIF primary image as RGBA16, with libheif's item transformations applied.
+#[wasm_bindgen]
+pub fn decode_heif_rgba16(input: &[u8]) -> Result<HeifRgba16, JsValue> {
+    let context = HeifContext::read(input).ok_or_else(|| error("libheif: could not read the file"))?;
+    let handle = context.primary().ok_or_else(|| error("libheif: no primary image"))?;
+    let mut raw = std::ptr::null_mut();
+    // SAFETY: valid handle; null options select the defaults.
+    heif_ok(unsafe {
+        heif_aux::heif_decode_image(
+            handle.raw(), &mut raw, heif_sys::COLORSPACE_RGB,
+            HEIF_CHROMA_INTERLEAVED_RRGGBBAA_LE, std::ptr::null(),
+        )
+    }).ok_or_else(|| error("libheif: could not decode the primary image to RGBA16"))?;
+    let image = HeifImage::from_raw(raw).ok_or_else(|| error("libheif: no decoded image"))?;
+    let plane = image.plane(HeifChannel::Interleaved)
+        .ok_or_else(|| error("libheif: no interleaved RGBA16 plane"))?;
+    let row_bytes = plane.width as usize * 8;
+    if plane.stride < row_bytes {
+        return Err(error("libheif: RGBA16 stride is shorter than a row"));
+    }
+    let mut pixels = Vec::with_capacity(row_bytes * plane.height as usize);
+    for row in plane.data.chunks(plane.stride).take(plane.height as usize) {
+        pixels.extend_from_slice(&row[..row_bytes]);
+    }
+    Ok(HeifRgba16 { width: plane.width, height: plane.height, bits_per_pixel: plane.bits.unwrap_or(16), pixels })
+}
