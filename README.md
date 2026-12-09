@@ -8,14 +8,16 @@ Access the live version here to process your photos: [MakeBetterJPEGs.com](https
 
 ## Local development
 
-JPEG encoding/decoding, PNG/TIFF/WebP decoding, and Ultra HDR container operations
+JPEG encoding/decoding, PNG/TIFF/WebP/HEIF decoding, and Ultra HDR container operations
 use the Rust [makebetterjpegs](https://github.com/sturmen/makebetterjpegs-rs) engine.
 The build expects that checkout at `../makebetterjpegs`; set
 `MAKEBETTERJPEGS_SOURCE` to use another location. The sibling source is never edited.
 The tested revision is recorded in [the refactor log](docs/makebetterjpegs-refactor.md).
 
-Requirements: Node.js 22.18+, Rust 1.93+, the `wasm32-unknown-unknown` Rust target,
-and a `wasm-bindgen` CLI matching the engine's Cargo.lock (currently 0.2.122).
+Requirements: Node.js 22.18+, rustup (the engine's `rust-toolchain.toml` pins Rust)
+with the `wasm32-unknown-unknown` target, the engine's wasm libheif build
+(`scripts/fetch-wasi-sdk.sh` then `scripts/vcpkg-install.sh wasm32-wasip1` in the
+engine checkout), and a `wasm-bindgen` CLI matching the engine's Cargo.lock (currently 0.2.130).
 Set `WASM_BINDGEN` to that executable; otherwise the build uses the engine's
 `target/wasm-smoke/wasm-bindgen-cli-<version>/bin/wasm-bindgen` installation.
 Populate the locked Cargo cache once with `cargo fetch --locked` in the engine
@@ -35,7 +37,7 @@ npm run test:integration:heic-real
 building the app. For the dev server, run `npm run build:engine` first.
 `npm run build:wasm` separately rebuilds the retained packed HDR encoder and
 lossless JPEG rotation runtime using Emscripten and the git submodules.
-GMNet inference, HEIF decoding, packed HDR input, and lossless rotation keep
+GMNet inference, packed HDR input, and lossless rotation keep
 their existing implementations where the Rust WASM API lacks equivalent behavior.
 
 The engine declares `GPL-3.0-or-later`; its [license](public/licenses/makebetterjpegs.txt)

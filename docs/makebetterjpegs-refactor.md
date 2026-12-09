@@ -133,13 +133,13 @@ release on success/failure. Progressive inputs may need coefficient storage.
   static ONNX responses ignore Origin variations between fetches and imports.
   Engine assets use their app version during pruning; retained native codecs
   use their native WASM version.
-- The real HEIC integration harness now serves the libheif module from the
-  installed package. All 10 HEIC integration cases pass, including preserved
-  gain maps, spatial HEIC, packed HDR, and low-memory input handling.
+- The real HEIC integration harness serves the engine module. All 10 HEIC
+  integration cases pass, including preserved gain maps, spatial HEIC, packed
+  HDR, and the 12000x8000 DaVinci Resolve HEIC, which libheif-js could not decode.
 - Full unit suite: 825 passed, 1 skipped. TypeScript and Svelte checks: no
   errors or warnings. Production build and real JPEG determinism integration
   pass. Rust reports existing unused-code warnings in the dependency.
-- Tested upstream revision: `5c68e82a5fd2caacb7fe9b87acfccd85a4ec961a`.
+- Tested upstream revision: `5837965d0a46bd746134af0df102210265b7b7ab`.
   Build instructions and the dependency license are linked from README.
 - Final Chromium production-preview validation used app asset version
   `9ab1abbb7c9596e9`. With networking disabled, startup completed on WebGPU
