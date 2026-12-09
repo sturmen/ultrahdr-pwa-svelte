@@ -6,6 +6,7 @@ Target design for the redesign, and the checklist for tracking how much of it is
 
 - `mocks/*.html`: one standalone HTML file per screen. Plain HTML and CSS, no scripts, no external assets. Open in any browser at the frame size given below.
 - `renders/*.png`: each mock rendered at its frame size (2x), for viewing without a browser.
+- `implementation/*.png`: the built app at the same sizes, for comparison.
 - This file: the rules the mocks follow, and progress.
 
 ## Principles
@@ -42,6 +43,45 @@ The 600 and 1000 thresholds are starting points, not measured against real conte
 - The Adjust sheet shows stand-in sliders (HDR strength, Rotation). Which settings are per-image and which are global is not decided.
 - The settings list is the Apple app's. The web app's may differ.
 - iPhone Duo point dimensions are derived from published pixels, not Apple documentation.
+
+## Implementation notes
+
+Screenshots of the built app at each mock size are in `implementation/`, named like the mocks. They were taken with Playwright Chromium at 2x; hinge sizes use an emulated display feature (16 px mask at the mock's segment size) and, for the horizontal hinge, the folded posture.
+
+### Layout selection
+
+`src/lib/layout/layout-mode.ts` picks the layout from viewport facts read in `src/lib/layout/viewport-facts.ts`:
+
+1. Two horizontal segments (vertical hinge): unfolded.
+2. Two vertical segments (horizontal hinge), or the folded posture: half-open.
+3. Otherwise width: compact below 600 px, medium below 1000 px, expanded from 1000 px.
+
+Segments come from the `horizontal-viewport-segments` / `vertical-viewport-segments` media queries, falling back to `window.viewport.segments`; posture from `device-posture: folded`, falling back to `navigator.devicePosture`. Changes to size, segments or posture re-flow live. One DOM is re-arranged with CSS grid (`src/lib/ui/EditorShell.svelte`), so selection, divider position and scroll survive every switch. Hinge track sizes come from `env(viewport-segment-*)`. The photo viewer stays on the image segment; dialogs and the update bar stay on the touch segment.
+
+This follows "hinge direction alone picks side-by-side or stacked". The table above asks for vertical segments *and* the folded posture for half-open; a horizontal hinge without a posture report is treated as half-open here.
+
+### Differences from the mocks
+
+- Quality is four segments (Low, Medium, High, Lossless) because the converter has four quality levels. The mocks show a 50 to 100 slider and presets (Max quality, Compatible, Smallest) that have no matching setting.
+- The image is fitted (`contain`), not cropped, so the whole photo is visible.
+- The preview has Remove and full-screen buttons. Full screen opens the existing photo viewer (swipe, zoom, compare).
+- The header shows Pause/Resume next to Cancel while converting. Cancel stops the run now (the current image is marked cancelled, the rest stay queued); Pause finishes the current image first.
+- Settings stays in the header in every layout (the mocks only show it in compact). In compact it is hidden while converting, as in the mock.
+- The caption shows output size instead of pixel dimensions, which the app does not read.
+- Ready thumbnails have no mark; saved ones show a check. The two compact mocks disagree on this.
+- The "Add images" tile stays in the strip while converting, so adding stays reachable when Cancel replaces Add.
+
+### Progress ticks
+
+Ticked screens differ only as listed above or by open points (the settings list). Screens with the Adjust controls stay unticked until the Quality control is decided; the fitted image is also open.
+
+### Where unmocked features went
+
+- Settings, Advanced: inference backend, checkpointing, keep screen awake, send debug report, remove all images, processing status, runtime status, offline readiness.
+- Settings, About: about page, What is HDR?, source code, version.
+- Save sheet: share, download ZIP, download files; scope "All finished" or "This image".
+- Stale results: "N outdated · Reprocess" in the Adjust panel.
+- Queue keyboard: arrows, Home and End move the selection; Delete removes.
 
 ## Screens and progress
 
@@ -105,7 +145,7 @@ Adjust opens as a sheet over the lower half; the image stays visible. Presets ab
 
 ### compact-empty
 
-- [ ] Implemented
+- [x] Implemented
 
 Nothing added yet. One large add target; Files and Photos at thumb reach. On the web the target also takes drag and drop.
 
@@ -115,7 +155,7 @@ Nothing added yet. One large add target; Files and Photos at thumb reach. On the
 
 ### compact-converting-failed
 
-- [ ] Implemented
+- [x] Implemented
 
 Batch progress and Cancel on top. Each thumbnail shows its state. A failed item shows its reason with Remove, Copy details and Retry. Finished items can be saved while others fail.
 
@@ -125,7 +165,7 @@ Batch progress and Cancel on top. Each thumbnail shows its state. A failed item 
 
 ### compact-settings
 
-- [ ] Implemented
+- [x] Implemented
 
 Global settings in four groups: Output, Metadata, Gain map, Advanced.
 
