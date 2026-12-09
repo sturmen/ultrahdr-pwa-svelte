@@ -14,3 +14,11 @@ bypass_git_hooks: false
 check_active_branches: true
 active_branch_days: 30
 task_prefix: "task"
+definition_of_done:
+  - "Unit tests pass (npm test) and new or changed behaviour has a test written first"
+  - "Type check passes (npm run typecheck)"
+  - "Production build succeeds when code or bundling or runtime assets change"
+  - "The nearest browser or integration test passes when browser-visible behaviour changes"
+  - "The three agent docs are updated when behaviour or commands or file ownership change"
+  - "New user-visible flows and processing state changes emit diagnostics breadcrumbs with tests asserting them"
+  - "Offline-first is preserved: runtime assets are registered and never fetched ad hoc"
