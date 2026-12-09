@@ -4,7 +4,7 @@ title: Land the engine sync and UI redesign on main
 status: To Do
 assignee: []
 created_date: '2026-12-09T12:01:49Z'
-updated_date: '2026-12-09T13:02:42Z'
+updated_date: '2026-12-09T13:55:14Z'
 labels:
   - release
   - ui
@@ -41,4 +41,6 @@ Branches sync-library (8 commits, engine sync) and ui-redesign (11 commits on to
 
 <!-- SECTION:NOTES:BEGIN -->
 Decided by the owner 2026-12-09: Quality is four buttons; the image is fitted whole; Pause/Resume stays next to Cancel. Coordinator calls, open to reversal: half-open applies on vertical segments OR folded posture (hinge direction alone picks the layout); Settings stays in the header in every layout. Known flaw to fix before landing: the divider line spans the whole image area, so with a fitted photo it runs into the bars and over the caption; it should stop at the photo's edges.
+
+Divider flaw fixed on ui-redesign (627c6488): the line, handle and drag range are confined to the fitted photo.
 <!-- SECTION:NOTES:END -->
