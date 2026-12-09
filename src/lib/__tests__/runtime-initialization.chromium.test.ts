@@ -12,7 +12,7 @@ function createSmokeImageData(width = 128, height = 128): ImageData {
   return new globalThis.ImageData(pixels, width, height);
 }
 
-function createSmokeOutputRgba(width = 128, height = 128): Uint8ClampedArray {
+function createSmokeOutputRgba(width = 32, height = 32): Uint8ClampedArray {
   const pixels = new Uint8ClampedArray(width * height * 4);
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {

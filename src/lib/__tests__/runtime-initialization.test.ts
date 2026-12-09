@@ -45,7 +45,7 @@ function createSmokeImageData(width = 128, height = 128) {
   return new ImageData(pixels, width, height);
 }
 
-function createSmokeOutputRgba(width = 128, height = 128) {
+function createSmokeOutputRgba(width = 32, height = 32) {
   const pixels = new Uint8ClampedArray(width * height * 4);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -655,7 +655,7 @@ describe('runtime initialization', () => {
         session.activeExecutionProvider = options.forceExecutionProviders?.[0] || null;
       }),
       resolveGainMapCapability: vi.fn(),
-      run: vi.fn(async () => new Uint8ClampedArray(128 * 128 * 4)),
+      run: vi.fn(async () => new Uint8ClampedArray(32 * 32 * 4)),
       on: vi.fn(),
       off: vi.fn(),
       activeExecutionProvider: null,

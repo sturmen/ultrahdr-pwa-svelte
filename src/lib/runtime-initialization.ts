@@ -7,6 +7,7 @@ import {
   REQUIRED_GMNET_EXECUTION_PROVIDER,
 } from './gmnet-session.ts';
 import { recordRuntimeInitDiagnostics } from './diagnostics-events.ts';
+import { gainMapDimensions } from './gain-map-scale.ts';
 import {
   bootstrapJpegliRuntime,
   resetJpegliBootstrapState,
@@ -761,8 +762,8 @@ export async function initializeRuntime({
               });
             }
 
-            const expectedOutputLength =
-              DEFAULT_SMOKE_IMAGE_WIDTH * DEFAULT_SMOKE_IMAGE_HEIGHT * 4;
+            const smokeGainMapSize = gainMapDimensions(DEFAULT_SMOKE_IMAGE_WIDTH, DEFAULT_SMOKE_IMAGE_HEIGHT);
+            const expectedOutputLength = smokeGainMapSize.width * smokeGainMapSize.height * 4;
             if (smokeOutput.length !== expectedOutputLength) {
               throw createInitializationError({
                 errorCode: RUNTIME_INIT_ERROR_CODES.SMOKE_INFERENCE_FAILED,
