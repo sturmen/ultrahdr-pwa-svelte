@@ -5,6 +5,7 @@
   import FloatingSettingsButton from "./FloatingSettingsButton.svelte";
   import MobileInferenceWarningDialog from "./MobileInferenceWarningDialog.svelte";
   import OfflineReadinessCard from "./OfflineReadinessCard.svelte";
+  import PhotoViewer from "./ui/PhotoViewer.svelte";
   import { getCapabilities } from "./capabilities.js";
   import { getProcessingProfile } from "./capabilities.js";
   import {
@@ -13,12 +14,7 @@
     DEFAULT_MAX_CONTENT_BOOST_STOPS,
     MAX_CONTENT_BOOST_STOPS_RANGE,
   } from "./max-content-boost.js";
-  import {
-    buildShareFilesFromStorage,
-    getSelectedResults,
-    loadSelectedResultBlobs,
-    releaseResultUrls,
-  } from "./result-management";
+  import { releaseResultUrls } from "./result-management";
   import {
     clearSessionQueuePayloads,
     clearQueueState,
@@ -83,12 +79,9 @@
     createQueueTokenRegistry,
   } from "./queue-processing-lease.ts";
   import {
-    estimatePipelineProgress,
     formatMs,
     formatExecutionProviderLabel,
     getSlowestStage,
-    getStageLabel,
-    toBatchProgress,
   } from "./image-processor-progress.ts";
   import {
     buildMemoryDiagnosticsReport,
@@ -113,29 +106,44 @@
   import { bumpAppMountCounter } from "./app-mount-counter.ts";
   import { ACCEPTED_IMAGE_INPUT_TYPES } from "./image-family.ts";
   import type { OfflineReadinessState } from "./offline-readiness.ts";
-
-  type AutomationEnqueueFilesOptions = {
-    acknowledgeMobileInferenceWarning?: boolean;
-  };
-
-  type AutomationEnqueueFilesResult = {
-    acceptedFileCount: number;
-    queued: boolean;
-    warningShown: boolean;
-  };
-
-  type AutomationApi = {
-    enqueueFiles: (
-      files: File[] | FileList,
-      options?: AutomationEnqueueFilesOptions,
-    ) => Promise<AutomationEnqueueFilesResult>;
-    resetState: () => Promise<{ queueLength: number; resultCount: number }>;
-  };
-
-  type UnderTestWindow = typeof window & {
-    __ULTRAHDR_AUTOMATION__?: AutomationApi;
-    __ULTRAHDR_UNDER_TEST__?: boolean;
-  };
+  import {
+    createPipelineProgressState,
+    isAiModelDownloadNote,
+    normalizeExecutionProvider,
+    normalizeProcessingPath,
+    reducePipelineProgress,
+  } from "./processor/pipeline-progress.ts";
+  import {
+    buildPipelineBreadcrumbPayload,
+    buildPipelineBreadcrumbSummary,
+    pipelineBreadcrumbKey,
+    shouldRecordPipelineBreadcrumb,
+  } from "./processor/pipeline-breadcrumbs.ts";
+  import {
+    buildInputDiagnosticsSummary,
+    buildOfflineReadinessDiagnosticsSnapshot,
+    buildProcessingDiagnosticsSnapshot as buildProcessingSnapshotFromState,
+  } from "./processor/diagnostics-snapshot.ts";
+  import { createResultExporter } from "./processor/result-export.ts";
+  import {
+    inferWorkflowStateFromQueue,
+    restoreQueueFromSnapshot,
+    summarizeQueueRestore,
+  } from "./processor/queue-restore.ts";
+  import {
+    classifyPreviewError,
+    createUnavailablePreviewBlob,
+    revokePreviewUrl,
+    summarizePreviewError,
+  } from "./processor/preview-errors.ts";
+  import {
+    installAutomationApi,
+    normalizeAutomationFiles,
+    type AutomationEnqueueFilesOptions,
+    type AutomationEnqueueFilesResult,
+  } from "./processor/automation-api.ts";
+  import { createWakeLock } from "./processor/wake-lock.ts";
+  import { queueNonUrgentTask } from "./processor/background-task.ts";
 
   export let files = [];
   export let launchSource = "regular";
@@ -183,7 +191,6 @@
   let resumeRequestedFromLaunch = false;
   let cancelCurrentRequested = false;
   let currentQueueId = null;
-  let wakeLockSentinel = null;
   let launchIntentConsumed = false;
   let lastBadgeCount = null;
   let lastReportedProcessingBusy = null;
@@ -194,28 +201,8 @@
   let openSheet = "none";
   let viewerOpen = false;
   let viewerIndex = -1;
-  let viewerTouchStartX = null;
-  let viewerTouchStartY = null;
-  let viewerTouchCurrentX = null;
-  let viewerTouchCurrentY = null;
-  let viewerBounceDirection = "none";
-  let viewerBounceTimeout = null;
-  let viewerZoomScale = 1;
-  let viewerPanX = 0;
   const activeQueueLaunchLeases = createQueueTokenRegistry();
   const activeQueueProcessTasks = createQueueTaskRegistry<Blob>();
-  let viewerPanY = 0;
-  let viewerDragActive = false;
-  let viewerDragStartX = 0;
-  let viewerDragStartY = 0;
-  let viewerCompareActive = false;
-  let viewerDesktopChromeVisible = false;
-  let viewerDesktopChromeTimeout = null;
-  let viewerLastTapTime = 0;
-  let viewerLastTapX = 0;
-  let viewerLastTapY = 0;
-  let viewerPinchStartDistance = null;
-  let viewerPinchStartScale = 1;
   let selectionToggleState = "none";
   let queueControlVisibility = "hidden";
   let failedQueueCount = 0;
@@ -224,20 +211,7 @@
   let hasRotationStaleResults = false;
   let showPipelineStatusCard = false;
   let showPipelineCompleteSummary = false;
-  let pipelineOverallProgress = 0;
-  let pipelineCurrentFileProgress = 0;
-  let pipelineStageProgress = 0;
-  let pipelineStatusLabel = "Waiting to start";
-  let pipelineStatusNote = "";
-  let pipelineExecutionProvider = null;
-  let pipelineFileLabel = "";
-  let pipelineFileName = "";
-  let activeProgressFileIndex = null;
-  let aiModelStatusVisible = false;
-  let aiModelStatusMessage = "";
-  let aiModelStatusProgress = 0;
-  let currentProcessingPath = "unknown";
-  let lastCompletedProcessingPath = "unknown";
+  let progressState = createPipelineProgressState();
   let backendRestartPending = false;
   let backendRestartAwaitingPathDecision = false;
   let processingPathByQueueId = new Map();
@@ -253,31 +227,15 @@
   let lastPageHideAt: number | null = null;
   let workflowCards = [];
   let exportableQueueIds = new Set();
-  let currentViewerCard = null;
-  let viewerHasComparePreview = false;
-  let viewerPreviewKind = "single";
-  let viewerImageSrc = "";
-  let viewerImageAlt = "";
-  let viewerOutputFullUrl = "";
-  let viewerHydrationRun = 0;
-  let viewerIsZoomed = false;
-  let viewerFilmstripElement = null;
-  let effectiveViewerDesktopChromeVisible = false;
 
   const capabilities = getCapabilities();
   const processingProfile = getProcessingProfile(capabilities);
   const diagnosticsRecorder = getSharedDiagnosticsRecorder(globalThis);
   const dispatch = createEventDispatcher();
-  const VIEWER_SWIPE_THRESHOLD_PX = 48;
-  const VIEWER_VERTICAL_GUARD_PX = 80;
-  const VIEWER_BOUNCE_RESET_MS = 180;
-  const VIEWER_ZOOM_SCALE = 2.5;
-  const VIEWER_MIN_ZOOM_SCALE = 1;
-  const VIEWER_MAX_ZOOM_SCALE = 4;
-  const VIEWER_DOUBLE_TAP_DELAY_MS = 300;
-  const VIEWER_DOUBLE_TAP_DISTANCE_PX = 24;
-  const VIEWER_DESKTOP_CHROME_IDLE_MS = 1600;
-  let zipRuntimePromise: Promise<typeof import("jszip").default> | null = null;
+  const resultExporter = createResultExporter({
+    loadResultBlob: getQueueOutputBlob,
+    notify: (message) => setNotice(message),
+  });
   const deferredPreviewFailureKeys = new Set();
   const queueArtifactRetentionPolicy =
     capabilities.isIOS && processingProfile.memoryTier === "low"
@@ -285,27 +243,11 @@
       : "default";
   const shouldAggressivelyReleaseQueueArtifacts =
     queueArtifactRetentionPolicy === "low-memory-ios";
-  function isUnderTestDiagnosticsMode(): boolean {
-    const runtime = globalThis as typeof globalThis & {
-      __ULTRAHDR_UNDER_TEST__?: boolean;
-      location?: Location;
-    };
-    if (runtime.__ULTRAHDR_UNDER_TEST__ === true) {
-      return true;
-    }
-
-    const search = typeof runtime.location?.search === "string"
-      ? runtime.location.search
-      : "";
-    const params = new URLSearchParams(search);
-    const flag = params.get("under-test");
-    return flag === "1" || flag === "true";
-  }
-
-  function normalizeAutomationFiles(files: File[] | FileList | null | undefined): File[] {
-    return Array.from(files || []).filter((file) => file instanceof File);
-  }
-
+  const wakeLock = createWakeLock({
+    supported: Boolean(capabilities.supportsWakeLock),
+    isEnabled: () => keepScreenAwake,
+    onError: (message) => setNotice(message),
+  });
   async function enqueueFilesFromAutomation(
     files: File[] | FileList,
     options: AutomationEnqueueFilesOptions = {},
@@ -357,30 +299,18 @@
     return result;
   }
 
-  function installAutomationApi(): () => void {
-    if (typeof window === "undefined" || !isUnderTestDiagnosticsMode()) {
-      return () => {};
-    }
-
-    const runtimeWindow = window as UnderTestWindow;
-    runtimeWindow.__ULTRAHDR_AUTOMATION__ = {
-      enqueueFiles: enqueueFilesFromAutomation,
-      resetState: resetStateFromAutomation,
-    };
-    recordUserDiagnostics(globalThis, {
-      type: "automation-api-ready",
-      mode: "under-test",
-    });
-
-    return () => {
-      if (
-        runtimeWindow.__ULTRAHDR_AUTOMATION__?.enqueueFiles === enqueueFilesFromAutomation
-        && runtimeWindow.__ULTRAHDR_AUTOMATION__?.resetState === resetStateFromAutomation
-      ) {
-        delete runtimeWindow.__ULTRAHDR_AUTOMATION__;
-      }
-    };
-  }
+  $: pipelineOverallProgress = progressState.overallProgress;
+  $: pipelineStageProgress = progressState.stageProgress;
+  $: pipelineStatusLabel = progressState.statusLabel;
+  $: pipelineStatusNote = progressState.statusNote;
+  $: pipelineExecutionProvider = progressState.executionProvider;
+  $: pipelineFileLabel = progressState.fileLabel;
+  $: pipelineFileName = progressState.fileName;
+  $: aiModelStatusVisible = progressState.aiModelVisible;
+  $: aiModelStatusMessage = progressState.aiModelMessage;
+  $: aiModelStatusProgress = progressState.aiModelProgress;
+  $: currentProcessingPath = progressState.currentProcessingPath;
+  $: lastCompletedProcessingPath = progressState.lastCompletedProcessingPath;
   $: showConvertPanel = isDesktopLayout || activeMobileTab === "convert";
   $: showResultsPanel = isDesktopLayout || activeMobileTab === "results";
   $: showSettingsPanel = isDesktopLayout;
@@ -443,42 +373,11 @@
   $: if (isDesktopLayout && openSheet === "settings") {
     openSheet = "none";
   }
-  $: effectiveViewerDesktopChromeVisible =
-    !isDesktopLayout || viewerDesktopChromeVisible;
-  $: currentViewerCard =
-    viewerOpen && viewerIndex >= 0 && viewerIndex < workflowCards.length
-      ? workflowCards[viewerIndex]
-      : null;
-  $: viewerHasComparePreview = Boolean(currentViewerCard?.hasComparePreview);
-  $: viewerPreviewKind = viewerHasComparePreview
-    ? viewerCompareActive
-      ? "source"
-      : "compare"
-    : "single";
-  $: viewerImageSrc = viewerPreviewKind === "source"
-    ? currentViewerCard?.sourcePreviewUrl
-    : viewerOutputFullUrl ||
-      currentViewerCard?.comparePreviewUrl ||
-      currentViewerCard?.previewUrl ||
-      "";
-  $: viewerImageAlt = currentViewerCard?.previewAlt || "";
-  $: viewerIsZoomed = viewerZoomScale > 1;
-  $: if (!viewerOpen) {
-    viewerBounceDirection = "none";
-  }
   $: if (viewerOpen && workflowCards.length === 0) {
     closeViewer();
   }
   $: if (viewerOpen && viewerIndex >= workflowCards.length && workflowCards.length > 0) {
     viewerIndex = workflowCards.length - 1;
-  }
-  $: if (
-    isDesktopLayout &&
-    viewerOpen &&
-    workflowCards.length > 1 &&
-    viewerIndex >= 0
-  ) {
-    void scrollViewerFilmstripToActive(viewerIndex);
   }
   $: if (!keepScreenAwake) {
     void releaseWakeLock();
@@ -510,25 +409,6 @@
         void clearQueueBadge();
       }
     }
-  }
-
-  function normalizeExecutionProvider(value) {
-    if (typeof value !== "string") {
-      return null;
-    }
-    const normalized = value.trim().toLowerCase();
-    return normalized || null;
-  }
-
-  function normalizeProcessingPath(value) {
-    if (typeof value !== "string") {
-      return "unknown";
-    }
-    const normalized = value.trim().toLowerCase();
-    if (normalized === "generated" || normalized === "preserved") {
-      return normalized;
-    }
-    return "unknown";
   }
 
   function snapshotProcessingPreferences() {
@@ -579,247 +459,84 @@
     return !isChromiumRuntime(globalThis);
   }
 
-  function parseExecutionProviderFromNote(note) {
-    if (typeof note !== "string") {
-      return null;
-    }
-    const match = /runtime:\s*([a-z0-9_-]+)/i.exec(note);
-    return normalizeExecutionProvider(match?.[1] || null);
-  }
-
-  function resolveExecutionProviderFromEvent(event) {
-    const fromField = normalizeExecutionProvider(event?.gmnetExecutionProvider);
-    if (fromField) {
-      return fromField;
-    }
-    return parseExecutionProviderFromNote(event?.note);
-  }
-
   function resetProgressUi() {
-    pipelineOverallProgress = 0;
-    pipelineCurrentFileProgress = 0;
-    pipelineStageProgress = 0;
-    pipelineStatusLabel = "Waiting to start";
-    pipelineStatusNote = "";
-    pipelineExecutionProvider = null;
-    pipelineFileLabel = "";
-    pipelineFileName = "";
-    activeProgressFileIndex = null;
-    currentProcessingPath = "unknown";
-    lastCompletedProcessingPath = "unknown";
+    progressState = createPipelineProgressState();
     recentPipelineBreadcrumbs = [];
-    resetAiModelStatus();
   }
 
-  function resetAiModelStatus() {
-    aiModelStatusVisible = false;
-    aiModelStatusMessage = "";
-    aiModelStatusProgress = 0;
-  }
-
-  function isAiModelDownloadNote(note) {
-    return /downloading ai/i.test(String(note || ""));
+  function applyDetectedProcessingPath(path, queueId) {
+    if (queueId !== null && queueId !== undefined) {
+      processingPathByQueueId = new Map(processingPathByQueueId).set(queueId, path);
+      updateQueueItem(queueId, { processingPath: path });
+    }
+    if (backendRestartAwaitingPathDecision) {
+      backendRestartAwaitingPathDecision = false;
+      if (path === "generated") {
+        backendRestartPending = true;
+        abortActiveProcessing();
+      }
+    }
   }
 
   function updateProgressUi(event, queueId = null) {
     latestPipelineEvent = event;
     const phase = event?.phase;
-    const note = String(event?.note || "");
     const fileIndex = Number(event?.fileIndex);
     const totalFiles = Number(event?.totalFiles);
-    const isInferenceStage = event?.stage === "generate-gain-map";
-    const stageImpliesGenerated =
-      event?.stage === "constrain-sdr-image" ||
-      event?.stage === "prepare-gmnet-input" ||
-      event?.stage === "generate-gain-map";
-    const processingPath = normalizeProcessingPath(event?.processingPath);
-    const executionProvider = resolveExecutionProviderFromEvent(event);
-    if (!isInferenceStage) {
-      pipelineExecutionProvider = null;
-    } else if (executionProvider) {
-      pipelineExecutionProvider = executionProvider;
-    } else if (!pipelineExecutionProvider) {
-      pipelineExecutionProvider = normalizeExecutionProvider(
-        runtimeExecutionProvider,
-      );
-    }
-
     if (phase === "pipeline-start") {
-      currentProcessingPath = "unknown";
       recentPipelineBreadcrumbs = [];
       lastRecordedPipelineBreadcrumbKey = null;
     }
-    if (processingPath !== "unknown") {
-      currentProcessingPath = processingPath;
-      if (queueId !== null && queueId !== undefined) {
-        processingPathByQueueId = new Map(processingPathByQueueId).set(
-          queueId,
-          processingPath,
-        );
-        updateQueueItem(queueId, {
-          processingPath,
-        });
-      }
-      if (backendRestartAwaitingPathDecision) {
-        backendRestartAwaitingPathDecision = false;
-        if (processingPath === "generated") {
-          backendRestartPending = true;
-          abortActiveProcessing();
-        }
-      }
-    } else if (stageImpliesGenerated && currentProcessingPath === "unknown") {
-      currentProcessingPath = "generated";
-      if (queueId !== null && queueId !== undefined) {
-        processingPathByQueueId = new Map(processingPathByQueueId).set(
-          queueId,
-          "generated",
-        );
-        updateQueueItem(queueId, {
-          processingPath: "generated",
-        });
-      }
-      if (backendRestartAwaitingPathDecision) {
-        backendRestartAwaitingPathDecision = false;
-        backendRestartPending = true;
-        abortActiveProcessing();
-      }
+    const update = reducePipelineProgress(progressState, event, {
+      runtimeExecutionProvider,
+      queueItemName: (index) => queue[index]?.name,
+    });
+    progressState = update.state;
+    if (update.detectedPath) {
+      applyDetectedProcessingPath(update.detectedPath, queueId);
     }
-
     if (phase === "pipeline-complete" || phase === "pipeline-error") {
-      if (currentProcessingPath !== "unknown") {
-        lastCompletedProcessingPath = currentProcessingPath;
-      }
       backendRestartAwaitingPathDecision = false;
     }
 
-    if (Number.isFinite(fileIndex) && fileIndex !== activeProgressFileIndex) {
-      activeProgressFileIndex = fileIndex;
-      pipelineCurrentFileProgress = 0;
+    if (queueId === null || queueId === undefined) {
+      return;
     }
-
-    if (isInferenceStage) {
-      if (phase === "stage-complete" || phase === "stage-error") {
-        resetAiModelStatus();
-      } else if (phase === "stage-progress") {
-        if (note.toLowerCase().includes("fallback")) {
-          resetAiModelStatus();
-        } else {
-          aiModelStatusVisible = true;
-          aiModelStatusMessage = note || "Running AI inference...";
-          aiModelStatusProgress = Math.max(
-            0,
-            Math.min(100, Number(event.stageProgress) || 0),
-          );
-        }
-      }
-    }
-
-    if (phase === "pipeline-complete" || phase === "pipeline-error") {
-      resetAiModelStatus();
-    }
-
-    if (queueId !== null && queueId !== undefined) {
-      persistPipelineDiagnosticsBreadcrumb(event);
-      syncProcessingDiagnosticsSnapshot({
-        currentQueueId: queueId,
-        queueIndex: Number.isFinite(fileIndex) ? fileIndex : null,
-        totalFiles: Number.isFinite(totalFiles) ? totalFiles : queue.length,
-        currentStage: event?.stage || null,
-        currentPhase: phase || null,
-        currentSubstage:
-          typeof event?.substage === "string" && event.substage
-            ? event.substage
-            : null,
-        currentNote: note || null,
-        currentElapsedMs: Number.isFinite(Number(event?.elapsedMs))
-          ? Number(event.elapsedMs)
+    persistPipelineDiagnosticsBreadcrumb(event);
+    syncProcessingDiagnosticsSnapshot({
+      currentQueueId: queueId,
+      queueIndex: Number.isFinite(fileIndex) ? fileIndex : null,
+      totalFiles: Number.isFinite(totalFiles) ? totalFiles : queue.length,
+      currentStage: event?.stage || null,
+      currentPhase: phase || null,
+      currentSubstage:
+        typeof event?.substage === "string" && event.substage ? event.substage : null,
+      currentNote: String(event?.note || "") || null,
+      currentElapsedMs: Number.isFinite(Number(event?.elapsedMs))
+        ? Number(event.elapsedMs)
+        : null,
+      stageProgress:
+        phase === "stage-progress" && Number.isFinite(Number(event?.stageProgress))
+          ? Number(event.stageProgress)
           : null,
-        stageProgress:
-          phase === "stage-progress" && Number.isFinite(Number(event?.stageProgress))
-            ? Number(event.stageProgress)
-            : null,
-        pipelineId:
-          typeof event?.pipelineId === "string" ? event.pipelineId : null,
-        pipelineExecutionProvider:
-          executionProvider ||
-          pipelineExecutionProvider ||
-          normalizeExecutionProvider(runtimeExecutionProvider),
-        gmnetMemoryMode:
-          typeof event?.gmnetMemoryMode === "string" ? event.gmnetMemoryMode : null,
-        gmnetCheckpointTilesCompleted: event?.gmnetCheckpointTilesCompleted ?? null,
-        gmnetCheckpointTilesTotal: event?.gmnetCheckpointTilesTotal ?? null,
-        gmnetCheckpointResumed: event?.gmnetCheckpointResumed ?? null,
-      });
-    }
-
-    pipelineCurrentFileProgress = estimatePipelineProgress(
-      event,
-      pipelineCurrentFileProgress,
-    );
-    pipelineOverallProgress = toBatchProgress(
-      pipelineCurrentFileProgress,
-      fileIndex,
-      totalFiles,
-    );
-
-    if (phase === "stage-progress") {
-      pipelineStageProgress = Math.max(
-        0,
-        Math.min(100, Number(event.stageProgress) || 0),
+      pipelineId: typeof event?.pipelineId === "string" ? event.pipelineId : null,
+      pipelineExecutionProvider:
+        update.resolvedExecutionProvider ||
+        progressState.executionProvider ||
+        normalizeExecutionProvider(runtimeExecutionProvider),
+      gmnetMemoryMode:
+        typeof event?.gmnetMemoryMode === "string" ? event.gmnetMemoryMode : null,
+      gmnetCheckpointTilesCompleted: event?.gmnetCheckpointTilesCompleted ?? null,
+      gmnetCheckpointTilesTotal: event?.gmnetCheckpointTilesTotal ?? null,
+      gmnetCheckpointResumed: event?.gmnetCheckpointResumed ?? null,
+    });
+    if (update.itemProgress !== undefined) {
+      updateQueueItem(
+        queueId,
+        update.itemProgress
+          ? { status: QUEUE_ITEM_STATES.PROCESSING, progress: update.itemProgress }
+          : { progress: null },
       );
-    } else if (phase === "stage-complete" || phase === "pipeline-complete") {
-      pipelineStageProgress = 100;
-    } else if (phase === "stage-start") {
-      pipelineStageProgress = 0;
-    }
-
-    pipelineStatusLabel = getStageLabel(event?.stage, event?.phase);
-    pipelineStatusNote =
-      event?.note ||
-      (event?.phase === "stage-progress"
-        ? `${Math.round(pipelineStageProgress)}% of this stage complete`
-        : "");
-
-    const eventFileName = String(event?.fileName || "").trim();
-    if (eventFileName) {
-      pipelineFileName = eventFileName;
-    } else if (Number.isFinite(fileIndex) && queue[fileIndex]?.name) {
-      pipelineFileName = queue[fileIndex].name;
-    }
-
-    pipelineFileLabel =
-      Number.isFinite(fileIndex) &&
-      Number.isFinite(totalFiles) &&
-      totalFiles > 0
-        ? `File ${fileIndex + 1} of ${totalFiles}`
-        : "";
-
-    if (queueId !== null && queueId !== undefined) {
-      if (
-        phase === "stage-start" ||
-        phase === "stage-progress" ||
-        phase === "stage-complete"
-      ) {
-        updateQueueItem(queueId, {
-          status: QUEUE_ITEM_STATES.PROCESSING,
-          progress: {
-            stage: String(event?.stage || "pipeline"),
-            label: String(event?.note || pipelineStatusLabel || "Processing"),
-            percent: Math.round(
-              Math.max(0, Math.min(100, pipelineCurrentFileProgress || 0)),
-            ),
-            visible: true,
-          },
-        });
-      } else if (
-        phase === "pipeline-complete" ||
-        phase === "pipeline-error" ||
-        phase === "stage-error"
-      ) {
-        updateQueueItem(queueId, {
-          progress: null,
-        });
-      }
     }
   }
 
@@ -833,211 +550,45 @@
     }
   }
 
-  function buildPipelineDiagnosticsBreadcrumb(
-    event,
-  ): DiagnosticsPipelineBreadcrumbSummary {
-    return {
-      phase: typeof event?.phase === "string" && event.phase ? event.phase : null,
-      stage: typeof event?.stage === "string" && event.stage ? event.stage : null,
-      substage:
-        typeof event?.substage === "string" && event.substage ? event.substage : null,
-      note: typeof event?.note === "string" && event.note ? event.note : null,
-      stageProgress: Number.isFinite(Number(event?.stageProgress))
-        ? Number(event.stageProgress)
-        : null,
-      elapsedMs: Number.isFinite(Number(event?.elapsedMs))
-        ? Number(event.elapsedMs)
-        : null,
-    };
-  }
-
   function persistPipelineDiagnosticsBreadcrumb(event): void {
-    const summary = buildPipelineDiagnosticsBreadcrumb(event);
+    const summary = buildPipelineBreadcrumbSummary(event);
     if (!summary.phase) {
       return;
     }
-
-    const key = JSON.stringify([
-      summary.phase,
-      summary.stage,
-      summary.substage,
-      summary.note,
-      event?.processingPath || null,
-      event?.gmnetExecutionProvider || null,
-      event?.gmnetMemoryMode || null,
-      event?.gmnetCheckpointTilesCompleted ?? null,
-      event?.gmnetCheckpointTilesTotal ?? null,
-      event?.gmnetCheckpointResumed ?? null,
-      summary.stageProgress,
-    ]);
-
-    if (key === lastRecordedPipelineBreadcrumbKey) {
+    const key = pipelineBreadcrumbKey(event, summary);
+    if (key === lastRecordedPipelineBreadcrumbKey || !shouldRecordPipelineBreadcrumb(summary)) {
       return;
     }
-
-    const shouldRecord =
-      summary.phase === "pipeline-start" ||
-      summary.phase === "pipeline-complete" ||
-      summary.phase === "pipeline-error" ||
-      summary.phase === "stage-start" ||
-      summary.phase === "stage-complete" ||
-      summary.phase === "stage-error" ||
-      summary.substage !== null;
-
-    if (!shouldRecord) {
-      return;
-    }
-
     lastRecordedPipelineBreadcrumbKey = key;
     recentPipelineBreadcrumbs = [...recentPipelineBreadcrumbs, summary].slice(-5);
-    recordPipelineDiagnostics(globalThis, {
-      type: "pipeline-breadcrumb",
-      phase: summary.phase,
-      severity:
-        summary.phase === "pipeline-error" || summary.phase === "stage-error"
-          ? "error"
-          : "info",
-      pipelineId:
-        typeof event?.pipelineId === "string" ? event.pipelineId : null,
-      stage: summary.stage,
-      substage: summary.substage,
-      note: summary.note,
-      stageProgress: summary.stageProgress,
-      fileIndex: Number.isFinite(Number(event?.fileIndex))
-        ? Number(event.fileIndex)
-        : null,
-      totalFiles: Number.isFinite(Number(event?.totalFiles))
-        ? Number(event.totalFiles)
-        : null,
-      elapsedMs: Number.isFinite(Number(event?.elapsedMs))
-        ? Number(event.elapsedMs)
-        : null,
-      processingPath: event?.processingPath || null,
-      gmnetExecutionProvider: event?.gmnetExecutionProvider || null,
-      gmnetMemoryMode: event?.gmnetMemoryMode || null,
-      gmnetCheckpointTilesCompleted: event?.gmnetCheckpointTilesCompleted ?? null,
-      gmnetCheckpointTilesTotal: event?.gmnetCheckpointTilesTotal ?? null,
-      gmnetCheckpointResumed: event?.gmnetCheckpointResumed ?? null,
-      error:
-        event?.error && typeof event.error === "object" ? event.error : null,
-    });
-  }
-
-  async function loadZipRuntime(
-    operation: string,
-  ): Promise<typeof import("jszip").default> {
-    if (!zipRuntimePromise) {
-      recordRuntimeDiagnostics(globalThis, {
-        type: "zip-runtime-load-started",
-        operation,
-      });
-      zipRuntimePromise = import("jszip")
-        .then((module) => {
-          recordRuntimeDiagnostics(globalThis, {
-            type: "zip-runtime-load-completed",
-            operation,
-          });
-          return module.default;
-        })
-        .catch((error: unknown) => {
-          zipRuntimePromise = null;
-          recordRuntimeDiagnostics(globalThis, {
-            type: "zip-runtime-load-failed",
-            operation,
-            message: error instanceof Error ? error.message : String(error),
-          });
-          throw error;
-        });
-    }
-
-    return zipRuntimePromise;
-  }
-
-  async function buildZipBlobForSelection(operation: string): Promise<Blob> {
-    const loadedResults = await loadSelectedResultBlobs(results, selectedQueueIds, {
-      loadResultBlob: getQueueOutputBlob,
-    });
-    const JSZip = await loadZipRuntime(operation);
-    const zip = new JSZip();
-    for (const { result, blob } of loadedResults) {
-      const filename = `ultrahdr-${result.originalName.replace(/\.[^/.]+$/, "")}.jpg`;
-      zip.file(filename, blob);
-    }
-    return zip.generateAsync({ type: "blob" });
-  }
-
-  function buildInputDiagnosticsSummary(
-    file: File | null,
-  ): DiagnosticsInputFileSummary | null {
-    if (!file) {
-      return null;
-    }
-
-    return {
-      mimeType: typeof file.type === "string" && file.type ? file.type : null,
-      fileSize: Number.isFinite(file.size) ? file.size : null,
-      pixelWidth: null,
-      pixelHeight: null,
-    };
+    recordPipelineDiagnostics(globalThis, buildPipelineBreadcrumbPayload(event, summary));
   }
 
   function buildProcessingDiagnosticsSnapshot(
     extra: Partial<DiagnosticsProcessingSnapshot> = {},
   ): DiagnosticsProcessingSnapshot {
-    const queueIndex =
-      currentQueueId === null ? null : queue.findIndex((item) => item.id === currentQueueId);
-    const stageProgress = Number(latestPipelineEvent?.stageProgress);
-
-    return {
-      currentQueueId,
-      queueIndex: queueIndex !== null && queueIndex >= 0 ? queueIndex : null,
-      totalFiles: queue.length,
-      currentStage: latestPipelineEvent?.stage || null,
-      currentPhase: latestPipelineEvent?.phase || null,
-      currentSubstage:
-        typeof latestPipelineEvent?.substage === "string" &&
-        latestPipelineEvent.substage
-          ? latestPipelineEvent.substage
-          : null,
-      currentNote:
-        typeof latestPipelineEvent?.note === "string" && latestPipelineEvent.note
-          ? latestPipelineEvent.note
-          : null,
-      currentElapsedMs: Number.isFinite(Number(latestPipelineEvent?.elapsedMs))
-        ? Number(latestPipelineEvent.elapsedMs)
-        : null,
-      stageProgress: Number.isFinite(stageProgress) ? stageProgress : null,
-      pipelineId:
-        typeof latestPipelineEvent?.pipelineId === "string"
-          ? latestPipelineEvent.pipelineId
-          : null,
-      pipelineExecutionProvider: pipelineExecutionProvider || null,
-      gmnetMemoryMode:
-        typeof latestPipelineEvent?.gmnetMemoryMode === "string"
-          ? latestPipelineEvent.gmnetMemoryMode
-          : null,
-      gmnetCheckpointingMode: resolveCheckpointingForRun(
-        gmnetCheckpointingPreference,
-        globalThis,
-      ),
-      settingsVersion,
-      rotation,
-      inputFile: activeInputDiagnostics,
-      gmnetCheckpointTilesCompleted:
-        latestPipelineEvent?.gmnetCheckpointTilesCompleted ?? null,
-      gmnetCheckpointTilesTotal: latestPipelineEvent?.gmnetCheckpointTilesTotal ?? null,
-      gmnetCheckpointResumed: latestPipelineEvent?.gmnetCheckpointResumed ?? null,
-      documentHidden: typeof document === "undefined" ? null : document.hidden,
-      lastPageHideAt,
-      hadPendingAppUpdate: Boolean(
-        pwaUpdateState?.pendingUntilIdle || pwaUpdateState?.updateAvailable,
-      ),
-      storageQuotaBytes: null,
-      storageUsageBytes: null,
-      storageRemainingBytes: null,
-      recentPipelineBreadcrumbs,
-      ...extra,
-    };
+    return buildProcessingSnapshotFromState(
+      {
+        currentQueueId,
+        queueIds: queue.map((item) => item.id),
+        latestPipelineEvent,
+        pipelineExecutionProvider: progressState.executionProvider,
+        gmnetCheckpointingMode: resolveCheckpointingForRun(
+          gmnetCheckpointingPreference,
+          globalThis,
+        ),
+        settingsVersion,
+        rotation,
+        inputFile: activeInputDiagnostics,
+        documentHidden: typeof document === "undefined" ? null : document.hidden,
+        lastPageHideAt,
+        hadPendingAppUpdate: Boolean(
+          pwaUpdateState?.pendingUntilIdle || pwaUpdateState?.updateAvailable,
+        ),
+        recentPipelineBreadcrumbs,
+      },
+      extra,
+    );
   }
 
   function syncProcessingDiagnosticsSnapshot(
@@ -1058,67 +609,9 @@
       ...buildProcessingDiagnosticsSnapshot(),
       queueLength: queue.length,
       resultCount: results.length,
-      pipelineFileName: pipelineFileName || null,
+      pipelineFileName: progressState.fileName || null,
       ...(offlineReadiness ? { offlineReadiness } : {}),
       ...extra,
-    };
-  }
-
-  function buildOfflineReadinessDiagnosticsSnapshot(
-    state: OfflineReadinessState | null,
-  ): OfflineReadinessState | null {
-    if (!state || typeof state !== "object") {
-      return null;
-    }
-
-    return {
-      offlineReady: typeof state.offlineReady === "boolean" ? state.offlineReady : undefined,
-      bundleReady: typeof state.bundleReady === "boolean" ? state.bundleReady : undefined,
-      bundleState: typeof state.bundleState === "string" ? state.bundleState : null,
-      bundleLastValidatedAt:
-        Number.isFinite(Number(state.bundleLastValidatedAt))
-          ? Number(state.bundleLastValidatedAt)
-          : null,
-      offlineReadinessAction:
-        typeof state.offlineReadinessAction === "string"
-          ? state.offlineReadinessAction
-          : null,
-      offlineBundleActionInFlight:
-        typeof state.offlineBundleActionInFlight === "boolean"
-          ? state.offlineBundleActionInFlight
-          : undefined,
-      offlineBundleActionError:
-        typeof state.offlineBundleActionError === "string"
-          ? state.offlineBundleActionError
-          : null,
-      bundleError: typeof state.bundleError === "string" ? state.bundleError : null,
-      offlineBundleAssetCount:
-        Number.isFinite(Number(state.offlineBundleAssetCount))
-          ? Number(state.offlineBundleAssetCount)
-          : null,
-      offlineBundleTotalBytes:
-        Number.isFinite(Number(state.offlineBundleTotalBytes))
-          ? Number(state.offlineBundleTotalBytes)
-          : null,
-      bundleDiagnostics:
-        state.bundleDiagnostics && typeof state.bundleDiagnostics === "object"
-          ? {
-              missingAssetCount:
-                Number.isFinite(Number(state.bundleDiagnostics.missingAssetCount))
-                  ? Number(state.bundleDiagnostics.missingAssetCount)
-                  : null,
-              mismatchedAssetCount:
-                Number.isFinite(Number(state.bundleDiagnostics.mismatchedAssetCount))
-                  ? Number(state.bundleDiagnostics.mismatchedAssetCount)
-                  : null,
-              missingAssetIds: Array.isArray(state.bundleDiagnostics.missingAssetIds)
-                ? state.bundleDiagnostics.missingAssetIds
-                : null,
-              mismatchedAssetIds: Array.isArray(state.bundleDiagnostics.mismatchedAssetIds)
-                ? state.bundleDiagnostics.mismatchedAssetIds
-                : null,
-            }
-          : null,
     };
   }
 
@@ -1228,381 +721,15 @@
     openSheet = "none";
   }
 
-  function clearViewerBounceTimeout() {
-    if (viewerBounceTimeout !== null) {
-      clearTimeout(viewerBounceTimeout);
-      viewerBounceTimeout = null;
-    }
-  }
-
-  function triggerViewerBounce(direction) {
-    viewerBounceDirection = direction;
-    clearViewerBounceTimeout();
-    viewerBounceTimeout = setTimeout(() => {
-      viewerBounceDirection = "none";
-      viewerBounceTimeout = null;
-    }, VIEWER_BOUNCE_RESET_MS);
-  }
-
-  function resetViewerTransform() {
-    viewerZoomScale = 1;
-    viewerPanX = 0;
-    viewerPanY = 0;
-    viewerDragActive = false;
-    viewerDragStartX = 0;
-    viewerDragStartY = 0;
-    viewerLastTapTime = 0;
-    viewerLastTapX = 0;
-    viewerLastTapY = 0;
-    viewerPinchStartDistance = null;
-    viewerPinchStartScale = 1;
-  }
-
-  function clearViewerDesktopChromeTimeout() {
-    if (viewerDesktopChromeTimeout !== null) {
-      clearTimeout(viewerDesktopChromeTimeout);
-      viewerDesktopChromeTimeout = null;
-    }
-  }
-
-  function scheduleViewerDesktopChromeHide() {
-    if (!isDesktopLayout) return;
-    clearViewerDesktopChromeTimeout();
-    viewerDesktopChromeTimeout = setTimeout(() => {
-      viewerDesktopChromeVisible = false;
-      viewerDesktopChromeTimeout = null;
-    }, VIEWER_DESKTOP_CHROME_IDLE_MS);
-  }
-
-  function resetViewerEphemeralState() {
-    resetViewerTransform();
-    viewerCompareActive = false;
-    viewerDesktopChromeVisible = false;
-    clearViewerDesktopChromeTimeout();
-    viewerLastTapTime = 0;
-    viewerLastTapX = 0;
-    viewerLastTapY = 0;
-    viewerPinchStartDistance = null;
-    viewerPinchStartScale = 1;
-    viewerTouchStartX = null;
-    viewerTouchStartY = null;
-    viewerTouchCurrentX = null;
-    viewerTouchCurrentY = null;
-  }
-
-  function getViewerPanBounds(scale = viewerZoomScale) {
-    const width = typeof window !== "undefined" ? window.innerWidth || 0 : 0;
-    const height = typeof window !== "undefined" ? window.innerHeight || 0 : 0;
-    return {
-      maxX: Math.max(0, ((width * scale) - width) / 2),
-      maxY: Math.max(0, ((height * scale) - height) / 2),
-    };
-  }
-
-  function clampViewerPan(x, y, scale = viewerZoomScale) {
-    const bounds = getViewerPanBounds(scale);
-    return {
-      x: Math.max(-bounds.maxX, Math.min(bounds.maxX, x)),
-      y: Math.max(-bounds.maxY, Math.min(bounds.maxY, y)),
-    };
-  }
-
-  function setViewerPan(x, y) {
-    const next = clampViewerPan(x, y);
-    viewerPanX = next.x;
-    viewerPanY = next.y;
-  }
-
-  function setViewerZoomScale(nextScale) {
-    const boundedScale = Math.max(
-      VIEWER_MIN_ZOOM_SCALE,
-      Math.min(VIEWER_MAX_ZOOM_SCALE, nextScale),
-    );
-    viewerZoomScale = boundedScale > 1 ? boundedScale : 1;
-    if (viewerZoomScale === 1) {
-      viewerPanX = 0;
-      viewerPanY = 0;
-      viewerDragActive = false;
-    } else {
-      setViewerPan(viewerPanX, viewerPanY);
-    }
-  }
-
-  function toggleViewerZoom() {
-    setViewerZoomScale(viewerIsZoomed ? 1 : VIEWER_ZOOM_SCALE);
-  }
-
-  function getTouchDistance(touches) {
-    if (!touches || touches.length < 2) return null;
-    const [firstTouch, secondTouch] = touches;
-    const deltaX = secondTouch.clientX - firstTouch.clientX;
-    const deltaY = secondTouch.clientY - firstTouch.clientY;
-    return Math.hypot(deltaX, deltaY);
-  }
-
-  function isDoubleTap(clientX, clientY) {
-    const now = Date.now();
-    const deltaTime = now - viewerLastTapTime;
-    const deltaX = clientX - viewerLastTapX;
-    const deltaY = clientY - viewerLastTapY;
-    const isNearby =
-      Math.hypot(deltaX, deltaY) <= VIEWER_DOUBLE_TAP_DISTANCE_PX;
-    viewerLastTapTime = now;
-    viewerLastTapX = clientX;
-    viewerLastTapY = clientY;
-    return deltaTime >= 0 && deltaTime <= VIEWER_DOUBLE_TAP_DELAY_MS && isNearby;
-  }
-
-  function beginViewerDrag(clientX, clientY) {
-    if (!viewerIsZoomed) return;
-    viewerDragActive = true;
-    viewerDragStartX = clientX - viewerPanX;
-    viewerDragStartY = clientY - viewerPanY;
-  }
-
-  function updateViewerDrag(clientX, clientY) {
-    if (!viewerDragActive) return;
-    setViewerPan(clientX - viewerDragStartX, clientY - viewerDragStartY);
-  }
-
-  function endViewerDrag() {
-    viewerDragActive = false;
-  }
-
-  function activateViewerCompare() {
-    if (!viewerHasComparePreview) return;
-    viewerCompareActive = true;
-  }
-
-  function deactivateViewerCompare() {
-    viewerCompareActive = false;
-  }
-
-  function releaseViewerOutputUrl() {
-    if (viewerOutputFullUrl) {
-      URL.revokeObjectURL(viewerOutputFullUrl);
-      recordStorageDiagnostics(globalThis, {
-        type: "full-output-viewer-url-released",
-        queueId: currentViewerCard?.queueId ?? null,
-        trigger: "viewer-close",
-      });
-    }
-    viewerOutputFullUrl = "";
-  }
-
-  async function hydrateViewerOutput(queueId) {
-    const hydrationRun = ++viewerHydrationRun;
-    releaseViewerOutputUrl();
-    const outputBlob = await getQueueOutputBlob(queueId);
-    if (!outputBlob || hydrationRun !== viewerHydrationRun) {
-      return;
-    }
-    viewerOutputFullUrl = URL.createObjectURL(outputBlob);
-    recordStorageDiagnostics(globalThis, {
-      type: "full-output-hydrated-on-demand",
-      queueId,
-      artifactBytes: outputBlob.size,
-      trigger: "viewer-open",
-    });
-  }
-
   function openViewer(index) {
     if (!Number.isInteger(index) || !workflowCards[index]) return;
     viewerIndex = index;
     viewerOpen = true;
-    viewerBounceDirection = "none";
-    resetViewerEphemeralState();
-    void hydrateViewerOutput(workflowCards[index].queueId);
   }
 
   function closeViewer() {
-    viewerHydrationRun += 1;
-    releaseViewerOutputUrl();
     viewerOpen = false;
     viewerIndex = -1;
-    viewerBounceDirection = "none";
-    clearViewerBounceTimeout();
-    resetViewerEphemeralState();
-  }
-
-  function showPreviousInViewer() {
-    if (!viewerOpen) return;
-    if (viewerIndex <= 0) {
-      triggerViewerBounce("left");
-      return;
-    }
-    viewerIndex -= 1;
-    viewerBounceDirection = "none";
-    resetViewerEphemeralState();
-    void hydrateViewerOutput(workflowCards[viewerIndex].queueId);
-  }
-
-  function showNextInViewer() {
-    if (!viewerOpen) return;
-    if (viewerIndex >= workflowCards.length - 1) {
-      triggerViewerBounce("right");
-      return;
-    }
-    viewerIndex += 1;
-    viewerBounceDirection = "none";
-    resetViewerEphemeralState();
-    void hydrateViewerOutput(workflowCards[viewerIndex].queueId);
-  }
-
-  function showViewerIndex(index) {
-    if (!viewerOpen) return;
-    if (!Number.isInteger(index) || !workflowCards[index]) return;
-    if (index === viewerIndex) return;
-    viewerIndex = index;
-    viewerBounceDirection = "none";
-    resetViewerEphemeralState();
-    void hydrateViewerOutput(workflowCards[index].queueId);
-  }
-
-  async function scrollViewerFilmstripToActive(index) {
-    await tick();
-    if (!viewerFilmstripElement) return;
-    const activeItem = viewerFilmstripElement.querySelector(
-      `[data-testid="photo-viewer-filmstrip-item-${index}"]`,
-    );
-    if (!(activeItem instanceof HTMLElement)) return;
-    const scrollIntoViewFn =
-      typeof activeItem.scrollIntoView === "function"
-        ? activeItem.scrollIntoView
-        : typeof Element !== "undefined" &&
-            typeof Element.prototype.scrollIntoView === "function"
-          ? Element.prototype.scrollIntoView
-          : null;
-    if (!scrollIntoViewFn) return;
-    scrollIntoViewFn.call(activeItem, {
-      block: "nearest",
-      inline: "center",
-      behavior: "smooth",
-    });
-  }
-
-  function handleViewerTouchStart(event) {
-    const touches = event?.touches;
-    if (!touches?.length) return;
-    if (touches.length >= 2) {
-      const distance = getTouchDistance(touches);
-      if (distance !== null) {
-        viewerPinchStartDistance = distance;
-        viewerPinchStartScale = viewerZoomScale;
-      }
-      viewerDragActive = false;
-      viewerTouchStartX = null;
-      viewerTouchStartY = null;
-      viewerTouchCurrentX = null;
-      viewerTouchCurrentY = null;
-      return;
-    }
-    const touch = touches[0];
-    if (isDoubleTap(touch.clientX, touch.clientY)) {
-      toggleViewerZoom();
-      viewerTouchStartX = null;
-      viewerTouchStartY = null;
-      viewerTouchCurrentX = null;
-      viewerTouchCurrentY = null;
-      return;
-    }
-    if (viewerIsZoomed) {
-      beginViewerDrag(touch.clientX, touch.clientY);
-      return;
-    }
-    viewerTouchStartX = touch.clientX;
-    viewerTouchStartY = touch.clientY;
-    viewerTouchCurrentX = touch.clientX;
-    viewerTouchCurrentY = touch.clientY;
-  }
-
-  function handleViewerTouchMove(event) {
-    const touches = event?.touches;
-    if (!touches?.length) return;
-    if (touches.length >= 2) {
-      const distance = getTouchDistance(touches);
-      if (distance !== null && viewerPinchStartDistance !== null) {
-        const pinchScale =
-          viewerPinchStartScale * (distance / viewerPinchStartDistance);
-        setViewerZoomScale(pinchScale);
-      }
-      return;
-    }
-    const touch = touches[0];
-    if (viewerDragActive) {
-      updateViewerDrag(touch.clientX, touch.clientY);
-      return;
-    }
-    viewerTouchCurrentX = touch.clientX;
-    viewerTouchCurrentY = touch.clientY;
-  }
-
-  function handleViewerTouchEnd(event) {
-    if (viewerPinchStartDistance !== null) {
-      viewerPinchStartDistance = null;
-      viewerPinchStartScale = viewerZoomScale;
-      if (!event?.touches?.length) {
-        endViewerDrag();
-      }
-      return;
-    }
-    if (viewerDragActive) {
-      endViewerDrag();
-      return;
-    }
-    if (viewerTouchStartX === null || viewerTouchStartY === null) return;
-    const touch = event?.changedTouches?.[0];
-    const endX = touch?.clientX ?? viewerTouchCurrentX ?? viewerTouchStartX;
-    const endY = touch?.clientY ?? viewerTouchCurrentY ?? viewerTouchStartY;
-    const deltaX = endX - viewerTouchStartX;
-    const deltaY = endY - viewerTouchStartY;
-
-    viewerTouchStartX = null;
-    viewerTouchStartY = null;
-    viewerTouchCurrentX = null;
-    viewerTouchCurrentY = null;
-
-    if (Math.abs(deltaX) < VIEWER_SWIPE_THRESHOLD_PX) return;
-    if (Math.abs(deltaX) <= Math.abs(deltaY)) return;
-    if (Math.abs(deltaY) > VIEWER_VERTICAL_GUARD_PX) return;
-
-    if (deltaX > 0) {
-      showPreviousInViewer();
-      return;
-    }
-    showNextInViewer();
-  }
-
-  function handleViewerMouseDown(event) {
-    if (!viewerIsZoomed) return;
-    beginViewerDrag(event.clientX, event.clientY);
-  }
-
-  function handleViewerMouseMove(event) {
-    if (isDesktopLayout) {
-      viewerDesktopChromeVisible = true;
-      scheduleViewerDesktopChromeHide();
-    }
-    if (!viewerDragActive) return;
-    updateViewerDrag(event.clientX, event.clientY);
-  }
-
-  function handleViewerMouseUp() {
-    endViewerDrag();
-  }
-
-  function handleViewerMouseLeave() {
-    handleViewerMouseUp();
-    if (isDesktopLayout) {
-      clearViewerDesktopChromeTimeout();
-      viewerDesktopChromeVisible = false;
-    }
-  }
-
-  function handleViewerChromeFocusIn() {
-    if (!isDesktopLayout) return;
-    viewerDesktopChromeVisible = true;
-    scheduleViewerDesktopChromeHide();
   }
 
   function toggleSelectionSet() {
@@ -1664,21 +791,6 @@
     }));
   }
 
-  function revokePreviewUrl(url) {
-    if (typeof url === "string" && url.startsWith("blob:")) {
-      URL.revokeObjectURL(url);
-    }
-  }
-
-  function createUnavailablePreviewBlob() {
-    return new Blob(
-      [
-        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' fill='#e8eef6'/><path d='M16 44l10-12 8 9 6-7 8 10H16z' fill='#92a5bb'/><circle cx='24' cy='22' r='5' fill='#b8c7d8'/></svg>",
-      ],
-      { type: "image/svg+xml" },
-    );
-  }
-
   async function storeQueueItemPreviewBlob(queueId, previewBlob) {
     await storeQueuePreviewBlob(queueId, previewBlob);
     const previewUrl = URL.createObjectURL(previewBlob);
@@ -1696,8 +808,8 @@
       return await createInputPreviewTask(file);
     } catch (previewError) {
       console.warn("[UI] Failed to create input preview:", previewError);
-      const message = summarizePreviewErrorMessage(previewError).slice(0, 200);
-      const errorCategory = classifyDeferredPreviewError(previewError);
+      const message = summarizePreviewError(previewError).slice(0, 200);
+      const errorCategory = classifyPreviewError(previewError);
       recordRuntimeDiagnostics(globalThis, {
         type: "initial-input-preview-failed",
         trigger: "initial-input-preview",
@@ -1708,33 +820,12 @@
     }
   }
 
-  function summarizePreviewErrorMessage(previewError) {
-    if (previewError instanceof Error && typeof previewError.message === "string") {
-      return previewError.message;
-    }
-    if (typeof previewError === "string") {
-      return previewError;
-    }
-    return "Unknown error";
-  }
-
-  function classifyDeferredPreviewError(previewError) {
-    const message = summarizePreviewErrorMessage(previewError).toLowerCase();
-    if (message.includes("jpegli wasm module failed to load")) {
-      return "jpegli-load-failed";
-    }
-    if (message.includes("failed to fetch") || message.includes("network")) {
-      return "asset-fetch-failed";
-    }
-    return "preview-generation-failed";
-  }
-
   function scheduleDeferredPreview(queueId, previewTaskPromise) {
     void previewTaskPromise
       .then((previewBlob) => storeQueueItemPreviewBlob(queueId, previewBlob))
       .catch((previewError) => {
-        const message = summarizePreviewErrorMessage(previewError).slice(0, 200);
-        const errorCategory = classifyDeferredPreviewError(previewError);
+        const message = summarizePreviewError(previewError).slice(0, 200);
+        const errorCategory = classifyPreviewError(previewError);
         const failureKey = `${errorCategory}:${message}`;
         if (!deferredPreviewFailureKeys.has(failureKey)) {
           deferredPreviewFailureKeys.add(failureKey);
@@ -1764,173 +855,6 @@
 
     queueItem.inputPreviewUrl = INPUT_PREVIEW_PLACEHOLDER_URL;
     scheduleDeferredPreview(queueItem.id, previewTask.promise);
-  }
-
-  function summarizeQueueRestore(resumedCount, missingCount) {
-    const parts = [];
-    if (resumedCount > 0) {
-      parts.push(`Resumed ${resumedCount}`);
-    }
-    if (missingCount > 0) {
-      parts.push(`${missingCount} missing`);
-    }
-    return parts.join(" • ");
-  }
-
-  function inferWorkflowStateFromQueue(items) {
-    if (!items.length) {
-      return WORKFLOW_STATES.EMPTY;
-    }
-    if (
-      items.some(
-        (item) =>
-          item.status === QUEUE_ITEM_STATES.QUEUED ||
-          item.status === QUEUE_ITEM_STATES.PROCESSING,
-      )
-    ) {
-      return WORKFLOW_STATES.QUEUE_READY;
-    }
-    if (items.some((item) => item.status === QUEUE_ITEM_STATES.FAILED)) {
-      return WORKFLOW_STATES.ERROR_RECOVERABLE;
-    }
-    if (
-      items.some(
-        (item) =>
-          item.status === QUEUE_ITEM_STATES.COMPLETED ||
-          item.status === QUEUE_ITEM_STATES.STALE,
-      )
-    ) {
-      return WORKFLOW_STATES.PROCESSING_DONE;
-    }
-    return WORKFLOW_STATES.EMPTY;
-  }
-
-  function createResultRecordFromQueueItem(queueItem, blobSize) {
-    return {
-      originalName: queueItem.name,
-      size: blobSize,
-      index: queueItem.id,
-      queueId: queueItem.id,
-      settingsVersion: queueItem.settingsVersion,
-      rotation,
-      processingPath: queueItem.processingPath,
-    };
-  }
-
-  async function restoreQueueFromSnapshot(snapshot) {
-    const restoredQueue = [];
-    const restoredResults = [];
-    const deferredPreviews = [];
-    let resumedCount = 0;
-    let missingCount = 0;
-
-    for (const item of snapshot.queue) {
-      const storedInput = await getQueueInputFile(item.id);
-      const storedPreview = await getQueuePreviewBlob(item.id);
-      const storedOutputPreview =
-        item.status === QUEUE_ITEM_STATES.COMPLETED ||
-        item.status === QUEUE_ITEM_STATES.STALE
-          ? await getQueueOutputPreviewBlob(item.id)
-          : null;
-      const isPendingItem =
-        item.status === QUEUE_ITEM_STATES.QUEUED ||
-        item.status === QUEUE_ITEM_STATES.PROCESSING;
-
-      if (isPendingItem && !storedInput) {
-        missingCount += 1;
-        restoredQueue.push({
-          id: item.id,
-          file: null,
-          name: item.name,
-          status: QUEUE_ITEM_STATES.FAILED,
-          settingsVersion: item.settingsVersion,
-          error: "Restore failed: input missing",
-          processingPath: item.processingPath,
-          inputPreviewUrl: storedPreview
-            ? URL.createObjectURL(storedPreview)
-            : INPUT_PREVIEW_PLACEHOLDER_URL,
-          outputPreviewUrl: null,
-          result: null,
-          progress: null,
-        });
-        continue;
-      }
-
-      let inputPreviewUrl = storedPreview
-        ? URL.createObjectURL(storedPreview)
-        : INPUT_PREVIEW_PLACEHOLDER_URL;
-      if (!storedPreview && storedInput) {
-        const previewTask = await resolvePreviewTaskForFile(storedInput);
-        if (previewTask?.status === "ready") {
-          await storeQueuePreviewBlob(item.id, previewTask.blob);
-          inputPreviewUrl = URL.createObjectURL(previewTask.blob);
-        } else if (previewTask?.status === "pending") {
-          deferredPreviews.push({
-            queueId: item.id,
-            promise: previewTask.promise,
-          });
-        }
-      }
-      const outputPreviewUrl = storedOutputPreview
-        ? URL.createObjectURL(storedOutputPreview)
-        : null;
-      const normalizedStatus =
-        item.status === QUEUE_ITEM_STATES.PROCESSING
-          ? QUEUE_ITEM_STATES.QUEUED
-          : item.status;
-      const restoredQueueItem = {
-        id: item.id,
-        file: null,
-        name: item.name,
-        status: normalizedStatus,
-        settingsVersion: item.settingsVersion,
-        error: item.error,
-        processingPath: item.processingPath,
-        inputPreviewUrl,
-        outputPreviewUrl,
-        result:
-          item.status === QUEUE_ITEM_STATES.COMPLETED ||
-          item.status === QUEUE_ITEM_STATES.STALE
-          ? {
-              previewUrl: outputPreviewUrl,
-              size: 0,
-              persisted: true,
-            }
-          : null,
-        progress: null,
-      };
-
-      if (normalizedStatus === QUEUE_ITEM_STATES.QUEUED) {
-        resumedCount += 1;
-      }
-
-      if (
-        item.status === QUEUE_ITEM_STATES.COMPLETED ||
-        item.status === QUEUE_ITEM_STATES.STALE
-      ) {
-        if (outputPreviewUrl) {
-          recordStorageDiagnostics(globalThis, {
-            type: "queue-restored-from-persisted-previews",
-            queueId: item.id,
-            previewBytes: storedOutputPreview?.size ?? null,
-            trigger: "restore",
-          });
-        }
-        restoredResults.push(
-          createResultRecordFromQueueItem(restoredQueueItem, storedOutputPreview?.size ?? 0),
-        );
-      }
-
-      restoredQueue.push(restoredQueueItem);
-    }
-
-    return {
-      queue: restoredQueue,
-      results: restoredResults,
-      resumedCount,
-      missingCount,
-      deferredPreviews,
-    };
   }
 
   async function ensureStorageCapacity(requiredBytes) {
@@ -1993,26 +917,6 @@
     } catch (e) {
       console.warn("[UI] Failed to persist queue state:", e);
     }
-  }
-
-  function queueNonUrgentTask(task) {
-    const runtime = globalThis;
-    if (typeof runtime?.scheduler?.postTask === "function") {
-      return runtime.scheduler
-        .postTask(task, { priority: "background" })
-        .catch(() => task());
-    }
-    if (typeof runtime?.requestIdleCallback === "function") {
-      return new Promise((resolve) => {
-        runtime.requestIdleCallback(
-          () => {
-            Promise.resolve(task()).finally(resolve);
-          },
-          { timeout: 500 },
-        );
-      });
-    }
-    return Promise.resolve().then(task);
   }
 
   function schedulePersistQueueState(options = {}) {
@@ -2266,32 +1170,11 @@
   }
 
   async function acquireWakeLockIfNeeded() {
-    if (!keepScreenAwake || !capabilities.supportsWakeLock || wakeLockSentinel)
-      return;
-    if (typeof navigator === "undefined" || !navigator.wakeLock?.request)
-      return;
-
-    try {
-      wakeLockSentinel = await navigator.wakeLock.request("screen");
-      wakeLockSentinel.addEventListener?.("release", () => {
-        wakeLockSentinel = null;
-      });
-    } catch (e) {
-      setNotice(
-        `Screen wake lock unavailable (${e.message || "unsupported"}).`,
-      );
-    }
+    await wakeLock.acquire();
   }
 
   async function releaseWakeLock() {
-    if (!wakeLockSentinel) return;
-    try {
-      await wakeLockSentinel.release();
-    } catch {
-      // ignore release errors
-    } finally {
-      wakeLockSentinel = null;
-    }
+    await wakeLock.release();
   }
 
   async function runQueue() {
@@ -2489,7 +1372,7 @@
           }
 
           const itemProcessingPath = normalizeProcessingPath(
-            processingPathByQueueId.get(nextItem.id) || currentProcessingPath,
+            processingPathByQueueId.get(nextItem.id) || progressState.currentProcessingPath,
           );
           await persistOutputForQueueItem(
             nextItem,
@@ -2646,7 +1529,15 @@
       return false;
     }
 
-    const restored = await restoreQueueFromSnapshot(snapshot);
+    const restored = await restoreQueueFromSnapshot(snapshot, {
+      getQueueInputFile,
+      getQueuePreviewBlob,
+      getQueueOutputPreviewBlob,
+      storeQueuePreviewBlob,
+      resolvePreviewTask: resolvePreviewTaskForFile,
+      createObjectUrl: (blob) => URL.createObjectURL(blob),
+      rotation,
+    });
     if (restored.queue.length === 0) {
       await clearQueueState();
       return false;
@@ -2743,13 +1634,13 @@
       return;
     }
 
-    if (currentProcessingPath === "generated") {
+    if (progressState.currentProcessingPath === "generated") {
       backendRestartPending = true;
       backendRestartAwaitingPathDecision = false;
       abortActiveProcessing();
       return;
     }
-    if (currentProcessingPath === "unknown") {
+    if (progressState.currentProcessingPath === "unknown") {
       backendRestartAwaitingPathDecision = true;
       return;
     }
@@ -3038,107 +1929,15 @@
     selectedQueueIds = selectedQueueIds;
   }
 
-  async function download(result) {
-    const blob = await getQueueOutputBlob(result.queueId);
-    if (!blob) {
-      setNotice("Stored output is unavailable. Reprocess the image to export it.");
-      return;
-    }
-    const a = document.createElement("a");
-    const downloadUrl = URL.createObjectURL(blob);
-    a.href = downloadUrl;
-    a.download = `ultrahdr-${result.originalName.replace(/\.[^/.]+$/, "")}.jpg`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(downloadUrl), 0);
-  }
-
   async function downloadSelected(asZip = false) {
-    const selectedResults = getSelectedResults(results, selectedQueueIds);
-    if (selectedResults.length === 0) return;
-
-    if (selectedResults.length === 1) {
-      await download(selectedResults[0]);
+    if (await resultExporter.download(results, selectedQueueIds, asZip)) {
       closeSheet();
-      return;
     }
-
-    if (!asZip) {
-      await Promise.all(selectedResults.map((result) => download(result)));
-      closeSheet();
-      return;
-    }
-
-    let content: Blob;
-    try {
-      content = await buildZipBlobForSelection("download-selected-zip");
-    } catch (error) {
-      console.error("Error preparing zip download:", error);
-      setNotice("Zip export is unavailable. Download files separately or retry.");
-      return;
-    }
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(content);
-    const timestamp = new Date()
-      .toISOString()
-      .replace(/[:.]/g, "-")
-      .slice(0, 19);
-    a.download = `ultrahdr-batch-${timestamp}.zip`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 0);
-    closeSheet();
   }
 
   async function shareSelected() {
-    const selectedResults = getSelectedResults(results, selectedQueueIds);
-    if (selectedResults.length === 0) return;
-
-    try {
-      const filesToShare = await buildShareFilesFromStorage(
-        results,
-        selectedQueueIds,
-        {
-          loadResultBlob: getQueueOutputBlob,
-        },
-      );
-
-      if (navigator.canShare && navigator.canShare({ files: filesToShare })) {
-        await navigator.share({
-          files: filesToShare,
-          title: "UltraHDR Images",
-          text: "Processed with MakeBetterJPEGs.com",
-        });
-        closeSheet();
-        return;
-      }
-
-      if (navigator.canShare && selectedResults.length > 1) {
-        const timestamp = new Date()
-          .toISOString()
-          .replace(/[:.]/g, "-")
-          .slice(0, 19);
-        const zipBlob = await buildZipBlobForSelection("share-selected-zip");
-        const zipFile = new File([zipBlob], `ultrahdr-batch-${timestamp}.zip`, {
-          type: "application/zip",
-        });
-
-        if (navigator.canShare({ files: [zipFile] })) {
-          await navigator.share({
-            files: [zipFile],
-            title: "UltraHDR Images",
-            text: "Processed with MakeBetterJPEGs.com",
-          });
-          closeSheet();
-          return;
-        }
-      }
-
-      await downloadSelected(true);
-      setNotice("Direct sharing is unavailable. Download started instead.");
-    } catch (e) {
-      console.error("Error sharing:", e);
-      if (e.name === "AbortError") return;
-      await downloadSelected(true);
-      setNotice(`Share failed. Download started instead (${e.message}).`);
+    if (await resultExporter.share(results, selectedQueueIds)) {
+      closeSheet();
     }
   }
 
@@ -3244,7 +2043,10 @@
   }
 
   onMount(() => {
-    const disposeAutomationApi = installAutomationApi();
+    const disposeAutomationApi = installAutomationApi({
+      enqueueFiles: enqueueFilesFromAutomation,
+      resetState: resetStateFromAutomation,
+    });
     let mediaQuery = null;
     let handleMediaChange = null;
     applyPreferencesToState(loadProcessingPreferences(globalThis));
@@ -3308,30 +2110,11 @@
       void persistQueueStateSnapshot();
     };
 
-    const handleWindowKeyDown = (event) => {
-      if (!viewerOpen) return;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        closeViewer();
-        return;
-      }
-      if (event.key === "ArrowLeft") {
-        event.preventDefault();
-        showPreviousInViewer();
-        return;
-      }
-      if (event.key === "ArrowRight") {
-        event.preventDefault();
-        showNextInViewer();
-      }
-    };
-
     if (typeof document !== "undefined") {
       document.addEventListener("visibilitychange", handleVisibilityChange);
     }
     if (typeof window !== "undefined") {
       window.addEventListener("pagehide", handlePageHide);
-      window.addEventListener("keydown", handleWindowKeyDown);
     }
 
     void (async () => {
@@ -3386,10 +2169,8 @@
       }
       if (typeof window !== "undefined") {
         window.removeEventListener("pagehide", handlePageHide);
-        window.removeEventListener("keydown", handleWindowKeyDown);
       }
 
-      clearViewerBounceTimeout();
 
       if (mediaQuery && handleMediaChange) {
         if (typeof mediaQuery.removeEventListener === "function") {
@@ -4088,136 +2869,13 @@
     />
   {/if}
 
-  {#if viewerOpen && currentViewerCard}
-    <div
-      class="photo-viewer-modal"
-      data-testid="photo-viewer-modal"
-      data-bounce={viewerBounceDirection}
-      data-zoomed={viewerIsZoomed ? "true" : "false"}
-      data-desktop-chrome-visible={effectiveViewerDesktopChromeVisible
-        ? "true"
-        : "false"}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Photo viewer"
-      tabindex="-1"
-      on:touchstart={handleViewerTouchStart}
-      on:touchmove={handleViewerTouchMove}
-      on:touchend={handleViewerTouchEnd}
-      on:mousedown={handleViewerMouseDown}
-      on:mousemove={handleViewerMouseMove}
-      on:mouseup={handleViewerMouseUp}
-      on:mouseleave={handleViewerMouseLeave}
-    >
-      <div class="photo-viewer-stage">
-        <img
-          class="photo-viewer-image"
-          data-testid="photo-viewer-image"
-          data-preview-kind={viewerPreviewKind}
-          src={viewerImageSrc}
-          alt={viewerImageAlt}
-          style={`max-width: calc(100vw - 1.5rem); max-height: calc(100vh - 1.5rem); transform: translate3d(${viewerPanX}px, ${viewerPanY}px, 0) scale(${viewerZoomScale});`}
-          on:dblclick={toggleViewerZoom}
-        />
-      </div>
-      {#if viewerHasComparePreview}
-        <button
-          type="button"
-          class="photo-viewer-compare"
-          data-testid="photo-viewer-compare"
-          aria-label="Hold to compare with source preview"
-          aria-pressed={viewerCompareActive ? "true" : "false"}
-          on:mousedown|stopPropagation={activateViewerCompare}
-          on:mouseup|stopPropagation={deactivateViewerCompare}
-          on:mouseleave|stopPropagation={deactivateViewerCompare}
-          on:touchstart|stopPropagation={activateViewerCompare}
-          on:touchend|stopPropagation={deactivateViewerCompare}
-          on:touchcancel|stopPropagation={deactivateViewerCompare}
-          on:blur={deactivateViewerCompare}
-        >
-          Hold for Original
-        </button>
-      {/if}
-      {#if viewerIsZoomed}
-        <button
-          type="button"
-          class="photo-viewer-reset"
-          data-testid="photo-viewer-reset-zoom"
-          aria-label="Reset zoom"
-          on:click={resetViewerTransform}
-        >
-          Reset Zoom
-        </button>
-      {/if}
-      {#if isDesktopLayout && workflowCards.length > 1}
-        <div
-          class="photo-viewer-position"
-          data-testid="photo-viewer-position"
-          data-visible={effectiveViewerDesktopChromeVisible ? "true" : "false"}
-          aria-live="polite"
-        >
-          {viewerIndex + 1} / {workflowCards.length}
-        </div>
-        <button
-          type="button"
-          class="photo-viewer-nav photo-viewer-nav-prev"
-          data-testid="photo-viewer-prev"
-          data-visible={effectiveViewerDesktopChromeVisible ? "true" : "false"}
-          aria-label="Previous photo"
-          disabled={viewerIndex <= 0}
-          on:focus={handleViewerChromeFocusIn}
-          on:click={showPreviousInViewer}
-        >
-          ‹
-        </button>
-        <button
-          type="button"
-          class="photo-viewer-nav photo-viewer-nav-next"
-          data-testid="photo-viewer-next"
-          data-visible={effectiveViewerDesktopChromeVisible ? "true" : "false"}
-          aria-label="Next photo"
-          disabled={viewerIndex >= workflowCards.length - 1}
-          on:focus={handleViewerChromeFocusIn}
-          on:click={showNextInViewer}
-        >
-          ›
-        </button>
-        <div
-          class="photo-viewer-filmstrip"
-          data-testid="photo-viewer-filmstrip"
-          data-visible={effectiveViewerDesktopChromeVisible ? "true" : "false"}
-          bind:this={viewerFilmstripElement}
-        >
-          {#each workflowCards as card, index}
-            <button
-              type="button"
-              class="photo-viewer-filmstrip-item"
-              class:active={index === viewerIndex}
-              data-testid={`photo-viewer-filmstrip-item-${index}`}
-              data-active={index === viewerIndex ? "true" : "false"}
-              aria-label={`View ${card.filename}`}
-              aria-current={index === viewerIndex ? "true" : undefined}
-              on:focus={handleViewerChromeFocusIn}
-              on:click={() => showViewerIndex(index)}
-            >
-              <img src={card.previewUrl} alt={card.previewAlt} />
-            </button>
-          {/each}
-        </div>
-      {/if}
-      <button
-        type="button"
-        class="photo-viewer-close"
-        data-testid="photo-viewer-close"
-        data-visible={effectiveViewerDesktopChromeVisible ? "true" : "false"}
-        aria-label="Close photo viewer"
-        style="position: absolute; top: calc(8px + env(safe-area-inset-top, 0px)); right: 0.5rem; top: calc(env(safe-area-inset-top, 0px) + 0.5rem); right: calc(env(safe-area-inset-right, 0px) + 0.5rem);"
-        on:focus={handleViewerChromeFocusIn}
-        on:click={closeViewer}
-      >
-        ×
-      </button>
-    </div>
+  {#if viewerOpen}
+    <PhotoViewer
+      cards={workflowCards}
+      bind:index={viewerIndex}
+      wide={isDesktopLayout}
+      onClose={closeViewer}
+    />
   {/if}
 
   <MobileInferenceWarningDialog
@@ -5198,213 +3856,6 @@
     margin: 0;
     background: rgba(7, 11, 14, 0.28);
     z-index: 29;
-  }
-
-  .photo-viewer-modal {
-    position: fixed;
-    inset: 0;
-    z-index: 40;
-    background: rgba(0, 0, 0, 0.92);
-    display: grid;
-    place-items: center;
-    touch-action: pan-y;
-  }
-
-  .photo-viewer-stage {
-    width: 100%;
-    height: 100%;
-    display: grid;
-    place-items: center;
-    padding: 0.75rem;
-    overflow: hidden;
-  }
-
-  .photo-viewer-image {
-    display: block;
-    width: auto;
-    height: auto;
-    max-width: calc(100vw - 1.5rem);
-    max-height: calc(100vh - 1.5rem);
-    object-fit: contain;
-    transform-origin: center center;
-    transition: transform 0.18s ease;
-    user-select: none;
-  }
-
-  .photo-viewer-modal[data-zoomed="true"] .photo-viewer-image {
-    cursor: grab;
-  }
-
-  .photo-viewer-compare,
-  .photo-viewer-reset {
-    position: absolute;
-    left: max(0.75rem, env(safe-area-inset-left, 0px));
-    border: 1px solid color-mix(in srgb, #fff 22%, transparent);
-    background: color-mix(in srgb, #000 45%, transparent);
-    color: #fff;
-    border-radius: 12px;
-    padding: 0.65rem 0.9rem;
-    font: inherit;
-    cursor: pointer;
-    z-index: 2;
-  }
-
-  .photo-viewer-compare {
-    bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
-  }
-
-  .photo-viewer-reset {
-    bottom: max(3.9rem, calc(env(safe-area-inset-bottom, 0px) + 3.9rem));
-  }
-
-  .photo-viewer-nav {
-    position: absolute;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 3rem;
-    height: 3rem;
-    border-radius: 12px;
-    border: 1px solid color-mix(in srgb, #fff 22%, transparent);
-    background: color-mix(in srgb, #000 45%, transparent);
-    color: #fff;
-    font-size: 2rem;
-    line-height: 1;
-    display: grid;
-    place-items: center;
-    cursor: pointer;
-    z-index: 2;
-    opacity: 1;
-    transition: opacity 0.18s ease;
-  }
-
-  .photo-viewer-nav:disabled {
-    opacity: 0.35;
-    cursor: default;
-  }
-
-  .photo-viewer-nav-prev {
-    left: 0.75rem;
-  }
-
-  .photo-viewer-nav-next {
-    right: 0.75rem;
-  }
-
-  .photo-viewer-position {
-    position: absolute;
-    top: 0.75rem;
-    left: 50%;
-    transform: translateX(-50%);
-    padding: 0.35rem 0.7rem;
-    border-radius: 12px;
-    border: 1px solid color-mix(in srgb, #fff 18%, transparent);
-    background: color-mix(in srgb, #000 48%, transparent);
-    color: #fff;
-    font-size: 0.95rem;
-    line-height: 1;
-    z-index: 2;
-    opacity: 1;
-    transition: opacity 0.18s ease;
-  }
-
-  .photo-viewer-filmstrip {
-    position: absolute;
-    left: 50%;
-    bottom: 0.75rem;
-    transform: translateX(-50%);
-    display: flex;
-    gap: 0.5rem;
-    max-width: min(80vw, 56rem);
-    padding: 0.5rem 0.75rem;
-    border-radius: 12px;
-    background: color-mix(in srgb, #000 52%, transparent);
-    overflow-x: auto;
-    z-index: 2;
-    opacity: 1;
-    transition: opacity 0.18s ease;
-  }
-
-  .photo-viewer-modal[data-desktop-chrome-visible="false"] .photo-viewer-nav,
-  .photo-viewer-modal[data-desktop-chrome-visible="false"] .photo-viewer-position,
-  .photo-viewer-modal[data-desktop-chrome-visible="false"] .photo-viewer-filmstrip,
-  .photo-viewer-modal[data-desktop-chrome-visible="false"] .photo-viewer-close {
-    opacity: 0.18;
-  }
-
-  .photo-viewer-filmstrip-item {
-    width: 3.5rem;
-    height: 3.5rem;
-    padding: 0;
-    border-radius: 0.9rem;
-    border: 1px solid color-mix(in srgb, #fff 16%, transparent);
-    overflow: hidden;
-    background: color-mix(in srgb, #000 20%, transparent);
-    cursor: pointer;
-    flex: 0 0 auto;
-  }
-
-  .photo-viewer-filmstrip-item.active {
-    border-color: color-mix(in srgb, #fff 70%, transparent);
-    box-shadow: 0 0 0 2px color-mix(in srgb, #fff 24%, transparent);
-  }
-
-  .photo-viewer-filmstrip-item img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-  }
-
-  .photo-viewer-close {
-    position: absolute;
-    top: max(0.5rem, env(safe-area-inset-top, 0px));
-    right: max(0.5rem, env(safe-area-inset-right, 0px));
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
-    border: 1px solid color-mix(in srgb, #fff 30%, transparent);
-    background: color-mix(in srgb, #000 35%, transparent);
-    color: #fff;
-    font-size: 1.7rem;
-    line-height: 1;
-    cursor: pointer;
-    display: grid;
-    place-items: center;
-    opacity: 1;
-    transition: opacity 0.15s ease;
-    z-index: 2;
-  }
-
-  .photo-viewer-modal[data-bounce="left"] .photo-viewer-stage {
-    animation: photo-viewer-bounce-left 0.18s ease-out;
-  }
-
-  .photo-viewer-modal[data-bounce="right"] .photo-viewer-stage {
-    animation: photo-viewer-bounce-right 0.18s ease-out;
-  }
-
-  @keyframes photo-viewer-bounce-left {
-    0% {
-      transform: translateX(0);
-    }
-    35% {
-      transform: translateX(24px);
-    }
-    100% {
-      transform: translateX(0);
-    }
-  }
-
-  @keyframes photo-viewer-bounce-right {
-    0% {
-      transform: translateX(0);
-    }
-    35% {
-      transform: translateX(-24px);
-    }
-    100% {
-      transform: translateX(0);
-    }
   }
 
   .sheet-card {
