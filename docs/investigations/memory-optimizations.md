@@ -67,7 +67,6 @@ Inspected `node_modules/libheif-js/libheif-wasm/libheif.wasm`:
 ## Invalidated Round 3 plan items
 
 - **Candidate 1 (HDR-intent reusable buffer release)** — target was wrong stage. Will not move peak on HIF.
-- Candidate 2 (GMNet accumulators) — still valid; targets `sdr-large` fixture, independent.
 - Candidate 3 (preserved-HEIC raster release) — still valid; targets HEIC fixtures, independent.
 
 ## libheif teardown gap (current source state)
