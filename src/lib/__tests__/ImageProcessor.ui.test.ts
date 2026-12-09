@@ -3,6 +3,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/svelte';
+import { finishedItemCount, itemState, queueItems } from './helpers/editor-queries.ts';
 import ImageProcessor from '../ImageProcessor.svelte';
 
 async function defaultRuntimeProcessImplementation(_file, options = {}) {
@@ -18,9 +19,15 @@ async function defaultRuntimeProcessImplementation(_file, options = {}) {
 
 const runtimeProcessMock = vi.fn(defaultRuntimeProcessImplementation);
 
+/** Sets the viewport width the layout rules read; no hinge media features match. */
 function createMatchMedia(matchesDesktop) {
+  Object.defineProperty(window, 'innerWidth', {
+    configurable: true,
+    writable: true,
+    value: matchesDesktop ? 1280 : 390,
+  });
   return vi.fn().mockImplementation((query) => ({
-    matches: query.includes('min-width: 1024px') ? matchesDesktop : false,
+    matches: false,
     media: query,
     onchange: null,
     addEventListener: vi.fn(),
@@ -68,9 +75,14 @@ function renderProcessor(props = {}) {
   return render(ImageProcessor, { props: { runtime: createRuntime(), ...props } });
 }
 
+async function openViewerAt(index) {
+  await fireEvent.click(screen.getByTestId(`queue-item-${index}`));
+  await fireEvent.click(screen.getByTestId('preview-expand'));
+}
+
 async function waitForSingleResultCompletion() {
   await waitFor(() => {
-    expect(screen.getByTestId('tab-results')).toHaveTextContent('1');
+    expect(finishedItemCount()).toBe(1);
   });
 }
 
@@ -101,37 +113,16 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     Element.prototype.scrollIntoView = originalScrollIntoView;
   });
 
-  it('honors launch intent tab=results on initial render', async () => {
-    renderProcessor({ files: makeFiles(1), launchIntent: { tab: 'results' } });
-
-    await waitFor(() => {
-      expect(screen.getByTestId('tab-results')).toHaveAttribute('aria-selected', 'true');
-    });
-  });
-
-  it('auto-switches to results tab after regular mobile queue completion', async () => {
-    renderProcessor({ files: makeFiles(1) });
-
-    await waitFor(() => {
-      expect(screen.getByTestId('tab-results')).toHaveTextContent('1');
-      expect(screen.getByTestId('tab-results')).toHaveAttribute('aria-selected', 'true');
-    });
-  });
-
-  it('shows empty-gallery drop zone in desktop two-pane layout when queue is empty', async () => {
+  it('shows the add target in the expanded layout when the queue is empty', async () => {
     window.matchMedia = createMatchMedia(true);
     renderProcessor({ files: [] });
 
-    expect(screen.getByTestId('desktop-two-pane')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId('editor-shell')).toHaveAttribute('data-layout', 'expanded');
+    });
     expect(screen.getByTestId('upload-drop-zone')).toBeInTheDocument();
-  });
-
-  it('keeps Add Images in convert tab and shows drop zone in empty mobile results gallery', async () => {
-    renderProcessor({ files: [] });
-
-    expect(screen.getByRole('button', { name: /add images/i })).toBeInTheDocument();
-    await fireEvent.click(screen.getByTestId('tab-results'));
-    expect(screen.getByTestId('upload-drop-zone')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add images' })).toBeInTheDocument();
+    expect(screen.getByTestId('empty-pickers')).toBeInTheDocument();
   });
 
   it('processes files selected from empty-gallery drop zone', async () => {
@@ -140,7 +131,6 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     );
     renderProcessor({ files: [] });
 
-    await fireEvent.click(screen.getByTestId('tab-results'));
     const input = document.getElementById('file-upload');
     const file = new File(['new-file'], 'new-photo.jpg', { type: 'image/jpeg' });
 
@@ -149,83 +139,26 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByTestId('tab-results')).toHaveTextContent('1');
-      expect(screen.getByTestId('results-grid')).toBeInTheDocument();
+      expect(finishedItemCount()).toBe(1);
+      expect(screen.getByTestId('compare-divider')).toBeInTheDocument();
     });
-  });
-
-  it('shows only Convert/Results mobile tabs and opens settings directly from floating gear', async () => {
-    renderProcessor({ files: makeFiles(1) });
-
-    const convertTab = screen.getByTestId('tab-convert');
-    expect(convertTab).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('quick-controls')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /^convert$/i })).not.toBeInTheDocument();
-    expect(screen.queryByText('Keep camera metadata')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('tab-settings')).not.toBeInTheDocument();
-    expect(screen.queryByText(/existing input gain maps are preserved as-is/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/completed,\s*\d+\s*pending/i)).not.toBeInTheDocument();
-
-    await fireEvent.click(screen.getByTestId('floating-gear'));
-    expect(screen.getByTestId('advanced-settings')).toBeInTheDocument();
-    expect(screen.queryByTestId('floating-gear')).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /^settings$/i })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/minimum brightness threshold for enhancement/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/high-efficiency jpeg encoding/i)).not.toBeInTheDocument();
   });
 
   it('names settings switches for assistive technology', async () => {
     renderProcessor({ files: [] });
-    await fireEvent.click(screen.getByTestId('floating-gear'));
-    expect(screen.getByRole('checkbox', { name: 'Discard existing gain map(s)' })).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Strip EXIF data' })).toBeInTheDocument();
-  });
-
-  it('raises the floating settings button when the update snackbar is visible', async () => {
-    renderProcessor({
-      files: makeFiles(1),
-      pwaUpdateState: {
-        notificationVisible: true,
-      },
-    });
-
-    const fabLayer = screen.getByTestId('floating-gear').parentElement;
-    expect(fabLayer).not.toBeNull();
-    const fabBottom = window.getComputedStyle(fabLayer as HTMLElement).bottom;
-    expect(fabBottom).toContain('9.6rem');
-    expect(fabBottom).toContain('safe-area-inset-bottom');
-  });
-
-  it('shows mobile results action bar with export and clear controls', async () => {
-    renderProcessor({ files: makeFiles(1) });
-
-    await waitFor(() => {
-      expect(screen.getByTestId('tab-results')).toHaveTextContent('1');
-      expect(screen.getByTestId('tab-results')).toHaveAttribute('aria-selected', 'true');
-    });
-
-    expect(screen.getByTestId('results-grid')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /^results$/i })).not.toBeInTheDocument();
-    expect(screen.getByTestId('mobile-action-bar')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^export/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^clear$/i })).toBeInTheDocument();
-
-    await fireEvent.click(screen.getByRole('button', { name: /^export/i }));
-    const exportSheet = screen.getByTestId('export-sheet');
-    expect(exportSheet).toBeInTheDocument();
-    expect(screen.getByText(/1 item\(s\) selected/i)).toBeInTheDocument();
-    expect(within(exportSheet).queryByRole('button', { name: /select all/i })).not.toBeInTheDocument();
-    expect(within(exportSheet).queryByRole('button', { name: /clear selection/i })).not.toBeInTheDocument();
+    await fireEvent.click(screen.getByTestId('open-settings'));
+    expect(screen.getByRole('switch', { name: 'Discard existing gain maps' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Strip EXIF metadata' })).toBeInTheDocument();
   });
 
   it('opens a full-screen photo viewer from a result thumbnail and closes it with X', async () => {
     renderProcessor({ files: makeFiles(2) });
 
     await waitFor(() => {
-      expect(screen.getByTestId('tab-results')).toHaveTextContent('2');
+      expect(finishedItemCount()).toBe(2);
     });
 
-    await fireEvent.click(screen.getByTestId('result-thumbnail-0'));
+    await openViewerAt(0);
     expect(screen.getByTestId('photo-viewer-modal')).toBeInTheDocument();
     const viewerImage = screen.getByTestId('photo-viewer-image');
     expect(viewerImage).toHaveAttribute('alt', 'photo-0.jpg');
@@ -238,34 +171,14 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     expect(screen.queryByTestId('photo-viewer-modal')).not.toBeInTheDocument();
   });
 
-  it('uses explicit selection control while thumbnail clicks open viewer', async () => {
-    renderProcessor({ files: makeFiles(1) });
-
-    await waitFor(() => {
-      expect(screen.getByTestId('tab-results')).toHaveTextContent('1');
-    });
-
-    expect(screen.getByRole('button', { name: /^export \(1\)$/i })).toBeInTheDocument();
-
-    await fireEvent.click(screen.getByTestId('result-thumbnail-0'));
-    expect(screen.getByTestId('photo-viewer-modal')).toBeInTheDocument();
-    await fireEvent.click(screen.getByTestId('photo-viewer-close'));
-
-    await fireEvent.click(screen.getByTestId('result-select-0'));
-    expect(screen.getByRole('button', { name: /^export \(0\)$/i })).toBeInTheDocument();
-
-    await fireEvent.click(screen.getByTestId('result-select-0'));
-    expect(screen.getByRole('button', { name: /^export \(1\)$/i })).toBeInTheDocument();
-  });
-
   it('supports swipe navigation in viewer and bounces at edges without wrap-around', async () => {
     renderProcessor({ files: makeFiles(2) });
 
     await waitFor(() => {
-      expect(screen.getByTestId('tab-results')).toHaveTextContent('2');
+      expect(finishedItemCount()).toBe(2);
     });
 
-    await fireEvent.click(screen.getByTestId('result-thumbnail-0'));
+    await openViewerAt(0);
     const modal = screen.getByTestId('photo-viewer-modal');
 
     await fireEvent.touchStart(modal, {
@@ -313,10 +226,10 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     renderProcessor({ files: makeFiles(2) });
 
     await waitFor(() => {
-      expect(screen.getByTestId('results-grid')).toBeInTheDocument();
+      expect(queueItems().length).toBeGreaterThan(0);
     });
 
-    await fireEvent.click(screen.getByTestId('result-thumbnail-0'));
+    await openViewerAt(0);
     await fireEvent.keyDown(window, { key: 'ArrowRight' });
     await waitFor(() => {
       expect(screen.getByTestId('photo-viewer-image')).toHaveAttribute('alt', 'photo-1.jpg');
@@ -336,10 +249,10 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     renderProcessor({ files: makeFiles(2) });
 
     await waitFor(() => {
-      expect(screen.getByTestId('results-grid')).toBeInTheDocument();
+      expect(queueItems().length).toBeGreaterThan(0);
     });
 
-    await fireEvent.click(screen.getByTestId('result-thumbnail-0'));
+    await openViewerAt(0);
 
     expect(screen.getByTestId('photo-viewer-prev')).toBeInTheDocument();
     expect(screen.getByTestId('photo-viewer-next')).toBeInTheDocument();
@@ -352,10 +265,10 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     renderProcessor({ files: makeFiles(2) });
 
     await waitFor(() => {
-      expect(screen.getByTestId('results-grid')).toBeInTheDocument();
+      expect(queueItems().length).toBeGreaterThan(0);
     });
 
-    await fireEvent.click(screen.getByTestId('result-thumbnail-0'));
+    await openViewerAt(0);
 
     await fireEvent.click(screen.getByTestId('photo-viewer-next'));
     await waitFor(() => {
@@ -379,10 +292,10 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     renderProcessor({ files: makeFiles(3) });
 
     await waitFor(() => {
-      expect(screen.getByTestId('results-grid')).toBeInTheDocument();
+      expect(queueItems().length).toBeGreaterThan(0);
     });
 
-    await fireEvent.click(screen.getByTestId('result-thumbnail-1'));
+    await openViewerAt(1);
 
     expect(screen.getByTestId('photo-viewer-filmstrip')).toBeInTheDocument();
     expect(screen.getByTestId('photo-viewer-filmstrip-item-0')).toBeInTheDocument();
@@ -395,10 +308,10 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     renderProcessor({ files: makeFiles(3) });
 
     await waitFor(() => {
-      expect(screen.getByTestId('results-grid')).toBeInTheDocument();
+      expect(queueItems().length).toBeGreaterThan(0);
     });
 
-    await fireEvent.click(screen.getByTestId('result-thumbnail-0'));
+    await openViewerAt(0);
     await fireEvent.click(screen.getByTestId('photo-viewer-filmstrip-item-2'));
 
     await waitFor(() => {
@@ -414,10 +327,10 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     renderProcessor({ files: makeFiles(3) });
 
     await waitFor(() => {
-      expect(screen.getByTestId('results-grid')).toBeInTheDocument();
+      expect(queueItems().length).toBeGreaterThan(0);
     });
 
-    await fireEvent.click(screen.getByTestId('result-thumbnail-0'));
+    await openViewerAt(0);
     vi.mocked(Element.prototype.scrollIntoView).mockClear();
 
     await fireEvent.click(screen.getByTestId('photo-viewer-next'));
@@ -434,10 +347,10 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     renderProcessor({ files: makeFiles(3) });
 
     await waitFor(() => {
-      expect(screen.getByTestId('results-grid')).toBeInTheDocument();
+      expect(queueItems().length).toBeGreaterThan(0);
     });
 
-    await fireEvent.click(screen.getByTestId('result-thumbnail-1'));
+    await openViewerAt(1);
     expect(screen.getByTestId('photo-viewer-position')).toHaveTextContent('2 / 3');
 
     await fireEvent.click(screen.getByTestId('photo-viewer-next'));
@@ -456,10 +369,10 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     renderProcessor({ files: makeFiles(3) });
 
     await waitFor(() => {
-      expect(screen.getByTestId('results-grid')).toBeInTheDocument();
+      expect(queueItems().length).toBeGreaterThan(0);
     });
 
-    await fireEvent.click(screen.getByTestId('result-thumbnail-1'));
+    await openViewerAt(1);
     const modal = screen.getByTestId('photo-viewer-modal');
 
     expect(modal).toHaveAttribute('data-desktop-chrome-visible', 'false');
@@ -483,10 +396,10 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     renderProcessor({ files: makeFiles(3) });
 
     await waitFor(() => {
-      expect(screen.getByTestId('results-grid')).toBeInTheDocument();
+      expect(queueItems().length).toBeGreaterThan(0);
     });
 
-    await fireEvent.click(screen.getByTestId('result-thumbnail-1'));
+    await openViewerAt(1);
     const modal = screen.getByTestId('photo-viewer-modal');
 
     await fireEvent.mouseMove(modal, { clientX: 220, clientY: 160 });
@@ -508,10 +421,10 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     renderProcessor({ files: makeFiles(3) });
 
     await waitFor(() => {
-      expect(screen.getByTestId('results-grid')).toBeInTheDocument();
+      expect(queueItems().length).toBeGreaterThan(0);
     });
 
-    await fireEvent.click(screen.getByTestId('result-thumbnail-1'));
+    await openViewerAt(1);
     const modal = screen.getByTestId('photo-viewer-modal');
     const nextButton = screen.getByTestId('photo-viewer-next');
 
@@ -530,7 +443,7 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     renderProcessor({ files: makeFiles(1) });
 
     await waitForSingleResultCompletion();
-    await fireEvent.click(screen.getByTestId('result-thumbnail-0'));
+    await openViewerAt(0);
 
     const viewerImage = screen.getByTestId('photo-viewer-image');
     const compareControl = screen.getByTestId('photo-viewer-compare');
@@ -567,13 +480,12 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     });
 
     renderProcessor({ files: makeFiles(1) });
-    await fireEvent.click(screen.getByTestId('tab-results'));
 
     await waitFor(() => {
-      expect(screen.getByTestId('result-thumbnail-0')).toBeInTheDocument();
+      expect(screen.getByTestId('preview-expand')).toBeInTheDocument();
     });
 
-    await fireEvent.click(screen.getByTestId('result-thumbnail-0'));
+    await openViewerAt(0);
     expect(screen.queryByTestId('photo-viewer-compare')).not.toBeInTheDocument();
 
     gate.resolve();
@@ -583,7 +495,7 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     renderProcessor({ files: makeFiles(1) });
 
     await waitForSingleResultCompletion();
-    await fireEvent.click(screen.getByTestId('result-thumbnail-0'));
+    await openViewerAt(0);
 
     const viewerImage = screen.getByTestId('photo-viewer-image');
     expect(screen.getByTestId('photo-viewer-modal')).toHaveAttribute('data-zoomed', 'false');
@@ -602,10 +514,10 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     renderProcessor({ files: makeFiles(2) });
 
     await waitFor(() => {
-      expect(screen.getByTestId('tab-results')).toHaveTextContent('2');
+      expect(finishedItemCount()).toBe(2);
     });
 
-    await fireEvent.click(screen.getByTestId('result-thumbnail-0'));
+    await openViewerAt(0);
     const modal = screen.getByTestId('photo-viewer-modal');
     const viewerImage = screen.getByTestId('photo-viewer-image');
 
@@ -643,7 +555,7 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     renderProcessor({ files: makeFiles(1) });
 
     await waitForSingleResultCompletion();
-    await fireEvent.click(screen.getByTestId('result-thumbnail-0'));
+    await openViewerAt(0);
 
     const modal = screen.getByTestId('photo-viewer-modal');
 
@@ -669,7 +581,7 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     renderProcessor({ files: makeFiles(1) });
 
     await waitForSingleResultCompletion();
-    await fireEvent.click(screen.getByTestId('result-thumbnail-0'));
+    await openViewerAt(0);
 
     const modal = screen.getByTestId('photo-viewer-modal');
 
@@ -695,10 +607,10 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     renderProcessor({ files: makeFiles(1) });
 
     await waitFor(() => {
-      expect(screen.getByTestId('results-grid')).toBeInTheDocument();
+      expect(queueItems().length).toBeGreaterThan(0);
     });
 
-    await fireEvent.click(screen.getByTestId('result-thumbnail-0'));
+    await openViewerAt(0);
     const modal = screen.getByTestId('photo-viewer-modal');
     const closeButton = screen.getByTestId('photo-viewer-close');
 
@@ -713,10 +625,10 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     renderProcessor({ files: makeFiles(1) });
 
     await waitFor(() => {
-      expect(screen.getByTestId('tab-results')).toHaveTextContent('1');
+      expect(finishedItemCount()).toBe(1);
     });
 
-    await fireEvent.click(screen.getByTestId('result-thumbnail-0'));
+    await openViewerAt(0);
     const closeButton = screen.getByTestId('photo-viewer-close');
 
     expect(closeButton).toHaveAttribute('data-visible', 'true');
@@ -728,10 +640,10 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     renderProcessor({ files: makeFiles(1) });
 
     await waitFor(() => {
-      expect(screen.getByTestId('tab-results')).toHaveTextContent('1');
+      expect(finishedItemCount()).toBe(1);
     });
 
-    await fireEvent.click(screen.getByTestId('result-thumbnail-0'));
+    await openViewerAt(0);
     const closeButton = screen.getByTestId('photo-viewer-close');
     const computed = window.getComputedStyle(closeButton);
 
@@ -740,78 +652,8 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     expect(computed.right).not.toBe('auto');
   });
 
-  it('keeps rotation controls on mobile results and hides them in mobile settings sheet', async () => {
-    renderProcessor({ files: makeFiles(1) });
-
-    await waitFor(() => {
-      expect(screen.getByTestId('tab-results')).toHaveTextContent('1');
-    });
-
-    const mobileResultsTools = screen.getByTestId('mobile-results-tools');
-    expect(mobileResultsTools).toBeInTheDocument();
-    expect(within(mobileResultsTools).getByTestId('results-rotate-left')).toBeInTheDocument();
-    expect(within(mobileResultsTools).getByTestId('results-rotate-right')).toBeInTheDocument();
-
-    await fireEvent.click(screen.getByTestId('floating-gear'));
-    const settingsSheet = screen.getByTestId('settings-sheet');
-    expect(within(settingsSheet).queryByText(/^rotation$/i)).not.toBeInTheDocument();
-    expect(within(settingsSheet).queryByRole('button', { name: /^left$/i })).not.toBeInTheDocument();
-    expect(within(settingsSheet).queryByRole('button', { name: /^right$/i })).not.toBeInTheDocument();
-  });
-
-  it('renders two-pane desktop layout and hides mobile tab bar', async () => {
-    window.matchMedia = createMatchMedia(true);
-
-    renderProcessor({ files: makeFiles(1) });
-
-    await waitFor(() => {
-      expect(screen.getByTestId('results-grid')).toBeInTheDocument();
-    });
-
-    expect(screen.getByTestId('desktop-two-pane')).toBeInTheDocument();
-    expect(screen.queryByTestId('mobile-tab-bar')).not.toBeInTheDocument();
-    expect(screen.getByTestId('quick-controls')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /^convert$/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /^settings$/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /^results$/i })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/minimum brightness threshold for enhancement/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/high-efficiency jpeg encoding/i)).not.toBeInTheDocument();
-    expect(screen.getByTestId('results-discard-all')).toBeInTheDocument();
-
-    expect(screen.queryByTestId('floating-gear')).not.toBeInTheDocument();
-  });
-
-  it('shows clear multi-download choices with tooltip info in export sheet', async () => {
-    renderProcessor({ files: makeFiles(2) });
-
-    await waitFor(() => {
-      expect(screen.getByTestId('tab-results')).toHaveTextContent('2');
-    });
-
-    await fireEvent.click(screen.getByTestId('tab-results'));
-    await fireEvent.click(screen.getByRole('button', { name: /^export/i }));
-
-    const exportSheet = screen.getByTestId('export-sheet');
-    const separateButton = within(exportSheet).getByRole('button', {
-      name: /download as separate files/i,
-    });
-    const zipButton = within(exportSheet).getByRole('button', {
-      name: /download as single zip file/i,
-    });
-
-    expect(separateButton).toBeInTheDocument();
-    expect(zipButton).toHaveClass('primary');
-    expect(
-      within(exportSheet).getByRole('button', { name: /about separate file downloads/i }),
-    ).toBeInTheDocument();
-    expect(
-      within(exportSheet).getByText(
-        /not all browsers allow downloading multiple separate files simultaneously/i,
-      ),
-    ).toBeInTheDocument();
-  });
-
   it('renders granular progress details from stage-progress telemetry updates', async () => {
+    window.matchMedia = createMatchMedia(true);
     const progressGate = createDeferred();
 
     vi.mocked(runtimeProcessMock).mockImplementationOnce(async (_file, options = {}) => {
@@ -848,6 +690,7 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     });
 
     renderProcessor({ files: makeFiles(1) });
+    await fireEvent.click(await screen.findByTestId('open-settings'));
 
     await waitFor(() => {
       expect(runtimeProcessMock).toHaveBeenCalledTimes(1);
@@ -855,7 +698,7 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     });
 
     expect(screen.getByText(/Encoding gain map/i)).toBeInTheDocument();
-    expect(screen.getByText(/photo-0.jpg/i)).toBeInTheDocument();
+    expect(screen.getByTestId('pipeline-file-name')).toHaveTextContent('photo-0.jpg');
     expect(screen.getByText(/File 1 of 1/i)).toBeInTheDocument();
     expect(screen.getByText(/Stage 42%/i)).toBeInTheDocument();
     expect(screen.getByTestId('pipeline-execution-provider')).toHaveTextContent(
@@ -865,6 +708,7 @@ describe('ImageProcessor mobile-native UI behavior', () => {
   });
 
   it('does not render GMNet runtime when stage is not ONNX inference', async () => {
+    window.matchMedia = createMatchMedia(true);
     const progressGate = createDeferred();
 
     vi.mocked(runtimeProcessMock).mockImplementationOnce(async (_file, options = {}) => {
@@ -891,6 +735,7 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     });
 
     renderProcessor({ files: makeFiles(1) });
+    await fireEvent.click(await screen.findByTestId('open-settings'));
 
     await waitFor(() => {
       expect(screen.getByTestId('pipeline-status')).toBeInTheDocument();
@@ -901,6 +746,7 @@ describe('ImageProcessor mobile-native UI behavior', () => {
   });
 
   it('shows AI model updates inside pipeline-status with inline progress UI', async () => {
+    window.matchMedia = createMatchMedia(true);
     const progressGate = createDeferred();
 
     vi.mocked(runtimeProcessMock).mockImplementationOnce(async (_file, options = {}) => {
@@ -927,6 +773,7 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     });
 
     renderProcessor({ files: makeFiles(1) });
+    await fireEvent.click(await screen.findByTestId('open-settings'));
 
     await waitFor(() => {
       const pipelineStatus = screen.getByTestId('pipeline-status');
@@ -944,6 +791,7 @@ describe('ImageProcessor mobile-native UI behavior', () => {
   });
 
   it('shows GMNet runtime: WebGPU during ONNX inference events', async () => {
+    window.matchMedia = createMatchMedia(true);
     const progressGate = createDeferred();
 
     vi.mocked(runtimeProcessMock).mockImplementationOnce(async (_file, options = {}) => {
@@ -970,6 +818,7 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     });
 
     renderProcessor({ files: makeFiles(1) });
+    await fireEvent.click(await screen.findByTestId('open-settings'));
 
     await waitFor(() => {
       expect(screen.getByTestId('pipeline-execution-provider')).toHaveTextContent(
@@ -980,6 +829,7 @@ describe('ImageProcessor mobile-native UI behavior', () => {
   });
 
   it('only displays GMNet runtime during inference stage even when provided as a prop', async () => {
+    window.matchMedia = createMatchMedia(true);
     const progressGate = createDeferred();
 
     vi.mocked(runtimeProcessMock).mockImplementationOnce(async (_file, options = {}) => {
@@ -1022,6 +872,7 @@ describe('ImageProcessor mobile-native UI behavior', () => {
       files: makeFiles(1),
       runtimeExecutionProvider: 'webgpu'
     });
+    await fireEvent.click(await screen.findByTestId('open-settings'));
 
     // Wait for processing to start and reach the first stage
     await waitFor(() => {
@@ -1047,6 +898,7 @@ describe('ImageProcessor mobile-native UI behavior', () => {
   });
 
   it('renders checkpoint memory mode telemetry when checkpointed progress metadata is emitted', async () => {
+    window.matchMedia = createMatchMedia(true);
     const progressGate = createDeferred();
 
     vi.mocked(runtimeProcessMock).mockImplementationOnce(async (_file, options = {}) => {
@@ -1072,6 +924,7 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     });
 
     renderProcessor({ files: makeFiles(1) });
+    await fireEvent.click(await screen.findByTestId('open-settings'));
 
     await waitFor(() => {
       expect(screen.getByTestId('pipeline-memory-mode')).toHaveTextContent(
@@ -1092,6 +945,7 @@ describe('ImageProcessor mobile-native UI behavior', () => {
   });
 
   it('shows only "Processing complete" in progress box after queue completion', async () => {
+    window.matchMedia = createMatchMedia(true);
     vi.mocked(runtimeProcessMock).mockImplementationOnce(async (_file, options = {}) => {
       const baseEvent = {
         elapsedMs: 12,
@@ -1119,10 +973,10 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     });
 
     renderProcessor({ files: makeFiles(1) });
+    await fireEvent.click(await screen.findByTestId('open-settings'));
 
     await waitForSingleResultCompletion();
 
-    await fireEvent.click(screen.getByTestId('tab-convert'));
     await waitFor(() => {
       expect(screen.getByText(/^Processing complete$/i)).toBeInTheDocument();
     });
@@ -1167,11 +1021,12 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     await waitFor(() => {
       expect(runtimeProcessMock).toHaveBeenCalledTimes(1);
     });
-    await fireEvent.click(screen.getByTestId('tab-convert'));
     expect(screen.queryByTestId('capability-restriction-banner')).not.toBeInTheDocument();
 
-    await fireEvent.click(screen.getByTestId('tab-results'));
-    await fireEvent.click(screen.getByRole('button', { name: /^export/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId('save-all')).toBeEnabled();
+    });
+    await fireEvent.click(screen.getByTestId('save-all'));
     expect(screen.queryByTestId('export-capability-restriction')).not.toBeInTheDocument();
   });
 
@@ -1214,6 +1069,7 @@ describe('ImageProcessor mobile-native UI behavior', () => {
   });
 
   it('hides the WebGL backend option in Chromium mobile settings', async () => {
+    window.matchMedia = createMatchMedia(true);
     setUserAgent(
       'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36',
     );
@@ -1223,8 +1079,8 @@ describe('ImageProcessor mobile-native UI behavior', () => {
       expect(runtimeProcessMock).toHaveBeenCalledTimes(1);
     });
 
-    await fireEvent.click(screen.getByTestId('floating-gear'));
-    const backendSelect = screen.getByTestId('backend-preference-select-mobile');
+    await fireEvent.click(screen.getByTestId('open-settings'));
+    const backendSelect = screen.getByTestId('backend-preference-select');
     expect(backendSelect).toHaveValue('auto');
 
     const optionLabels = within(backendSelect)
@@ -1232,7 +1088,7 @@ describe('ImageProcessor mobile-native UI behavior', () => {
       .map((option) => option.textContent?.trim());
     expect(optionLabels).toEqual(
       expect.arrayContaining([
-        'Auto (Recommended)',
+        'Auto',
         'WebGPU',
         'WASM',
       ]),
@@ -1241,6 +1097,7 @@ describe('ImageProcessor mobile-native UI behavior', () => {
   });
 
   it('sanitizes a persisted Chromium webgl backend preference back to auto', async () => {
+    window.matchMedia = createMatchMedia(true);
     setUserAgent(
       'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36',
     );
@@ -1250,8 +1107,8 @@ describe('ImageProcessor mobile-native UI behavior', () => {
       expect(runtimeProcessMock).toHaveBeenCalledTimes(1);
     });
 
-    await fireEvent.click(screen.getByTestId('floating-gear'));
-    const backendSelect = screen.getByTestId('backend-preference-select-mobile');
+    await fireEvent.click(screen.getByTestId('open-settings'));
+    const backendSelect = screen.getByTestId('backend-preference-select');
     await fireEvent.change(backendSelect, { target: { value: 'auto' } });
     unmount();
 
@@ -1403,12 +1260,8 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     });
 
     expect(screen.getByTestId('queue-smart-control')).toHaveTextContent(/^pause$/i);
-    expect(screen.getByTestId('queue-overflow-trigger')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /start over/i })).not.toBeInTheDocument();
-    expect(screen.queryByTestId('cancel-current-control')).not.toBeInTheDocument();
-
-    await fireEvent.click(screen.getByTestId('queue-overflow-trigger'));
-    expect(screen.getByRole('button', { name: /^stop$/i })).toBeInTheDocument();
+    expect(screen.getByTestId('cancel-current-control')).toHaveTextContent(/^cancel$/i);
 
     await fireEvent.click(screen.getByTestId('queue-smart-control'));
     firstFileGate.resolve();
@@ -1429,7 +1282,6 @@ describe('ImageProcessor mobile-native UI behavior', () => {
 
     await waitForSingleResultCompletion();
 
-    await fireEvent.click(screen.getByTestId('tab-convert'));
     await fireEvent.input(screen.getByLabelText(/^hdr strength$/i), {
       target: { value: '4.0' },
     });
@@ -1446,6 +1298,7 @@ describe('ImageProcessor mobile-native UI behavior', () => {
   });
 
   it('does not expose reverse tone map version controls and keeps processing fixed to v2 behavior', async () => {
+    window.matchMedia = createMatchMedia(true);
     renderProcessor({ files: makeFiles(1) });
 
     await waitFor(() => {
@@ -1453,12 +1306,11 @@ describe('ImageProcessor mobile-native UI behavior', () => {
     });
     expect(vi.mocked(runtimeProcessMock).mock.calls[0][1]).not.toHaveProperty('reverseToneMapVersion');
 
-    await fireEvent.click(screen.getByTestId('floating-gear'));
+    await fireEvent.click(screen.getByTestId('open-settings'));
     expect(screen.queryByText(/advanced algorithm controls/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/reverse tone map version/i)).not.toBeInTheDocument();
 
     await fireEvent.click(screen.getByRole('button', { name: /done/i }));
-    await fireEvent.click(screen.getByTestId('tab-convert'));
     await fireEvent.input(screen.getByLabelText(/hdr strength/i), {
       target: { value: '4.0' },
     });
@@ -1495,7 +1347,6 @@ describe('ImageProcessor mobile-native UI behavior', () => {
 
     await waitForSingleResultCompletion();
 
-    await fireEvent.click(screen.getByTestId('tab-convert'));
     const slider = screen.getByLabelText(/^hdr strength$/i);
     expect(slider).toHaveAttribute('min', '0');
     expect(slider).toHaveAttribute('max', '5');
@@ -1523,27 +1374,36 @@ describe('ImageProcessor mobile-native UI behavior', () => {
   });
 
   it('resets HDR strength back to the shared default on clear', async () => {
+    setUserAgent(
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36',
+    );
+    window.matchMedia = createMatchMedia(true);
     window.confirm = vi.fn(() => true);
     renderProcessor({ files: makeFiles(1) });
 
     await waitForSingleResultCompletion();
 
-    await fireEvent.click(screen.getByTestId('tab-convert'));
     await fireEvent.input(screen.getByLabelText(/^hdr strength$/i), {
       target: { value: '5.0' },
     });
-    expect(screen.getByLabelText(/^hdr strength$/i)).toHaveValue('5.0');
+    expect(screen.getByLabelText(/^hdr strength$/i)).toHaveValue('5');
 
-    await fireEvent.click(screen.getByTestId('tab-results'));
-    await fireEvent.click(screen.getByRole('button', { name: /^clear$/i }));
+    await fireEvent.click(screen.getByTestId('open-settings'));
+    await fireEvent.click(screen.getByTestId('results-discard-all'));
 
     await waitFor(() => {
-      expect(screen.getByTestId('tab-convert')).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('button', { name: 'Add images' })).toBeInTheDocument();
+    });
+    await fireEvent.change(document.getElementById('add-files'), {
+      target: { files: makeFiles(1) },
+    });
+    await waitFor(() => {
       expect(screen.getByLabelText(/^hdr strength$/i)).toHaveValue('3');
     });
   });
 
   it('shows that preserved gain maps ignore HDR strength until discarded', async () => {
+    window.matchMedia = createMatchMedia(true);
     const runtime = createRuntime();
     runtime.process = vi.fn(async (_file, options = {}) => {
       options.onProgress?.({
@@ -1563,9 +1423,9 @@ describe('ImageProcessor mobile-native UI behavior', () => {
       expect(runtime.process).toHaveBeenCalledTimes(1);
     });
 
-    await fireEvent.click(screen.getByTestId('tab-convert'));
-    expect(screen.getByText(/preserved gain maps keep their source metadata/i)).toBeInTheDocument();
-    expect(screen.getByText(/hdr strength only applies when generating a new gain map or after discarding/i)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId('boost-note')).toHaveTextContent('Applies to new gain maps only');
+    });
   });
 
   it('passes a stable queue-scoped processing request key to runtime.process', async () => {
@@ -1581,45 +1441,6 @@ describe('ImageProcessor mobile-native UI behavior', () => {
         processingRequestKey: 'queue:0',
       }),
     );
-  });
-
-  it('reprocesses selected stale results directly from the results toolbar', async () => {
-    renderProcessor({ files: makeFiles(1) });
-
-    await waitFor(() => {
-      expect(screen.getByTestId('tab-results')).toHaveTextContent('1');
-    });
-
-    expect(screen.queryByTestId('results-reprocess-btn')).not.toBeInTheDocument();
-    await fireEvent.click(screen.getByTestId('results-rotate-right'));
-    await waitFor(() => {
-      expect(screen.getByTestId('results-reprocess-btn')).toBeInTheDocument();
-    });
-
-    await fireEvent.click(screen.getByTestId('results-reprocess-btn'));
-    await waitFor(() => {
-      expect(runtimeProcessMock).toHaveBeenCalledTimes(2);
-    });
-    expect(screen.queryByTestId('reprocess-sheet')).not.toBeInTheDocument();
-  });
-
-  it('moves to results and emphasizes share-out action after share-target completion', async () => {
-    renderProcessor({ files: makeFiles(1), launchSource: 'share-target' });
-
-    await waitFor(() => {
-      expect(screen.getByTestId('tab-results')).toHaveTextContent('1');
-    });
-
-    expect(screen.getByTestId('tab-results')).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('share-out-cta')).toBeInTheDocument();
-  });
-
-  it('renders floating gear as icon-only control instead of text label', async () => {
-    renderProcessor({ files: makeFiles(1) });
-
-    const gearButton = screen.getByTestId('floating-gear');
-    expect(gearButton.querySelector('svg')).toBeTruthy();
-    expect(gearButton).not.toHaveTextContent(/^Gear$/);
   });
 
   it('updates app badge during queue work and clears badge when queue completes', async () => {

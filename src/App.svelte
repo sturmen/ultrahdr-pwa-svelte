@@ -392,6 +392,12 @@
     window.history.pushState(state, "", url);
   }
 
+  $: runtimeStatusText = runtimeInitDegraded
+    ? `Compatibility mode (${runtimeInitMode || "degraded runtime"})`
+    : runtimeInitExecutionProvider
+      ? `Runtime: ${runtimeInitExecutionProvider}`
+      : "";
+
   function openAbout(): void {
     activeView = "about";
     if (typeof window !== "undefined" && window.location.hash !== ABOUT_HASH) {
@@ -521,21 +527,7 @@
   data-testid="app-shell"
   data-runtime-init-state={runtimeInitState}
 >
-  <header class="app-header" data-testid="app-topbar">
-    <h1>MakeBetterJPEGs</h1>
-    {#if runtimeInitState === "ready"}
-      <button
-        class="topbar-link"
-        type="button"
-        data-testid="app-about-link"
-        on:click={activeView === "about" ? openConverter : openAbout}
-      >
-        {activeView === "about" ? "Back to Converter" : "About"}
-      </button>
-    {/if}
-  </header>
-
-  <section class="content-area" aria-live="polite">
+  <section class="content-area">
     {#if runtimeInitState === "ready"}
       <span class="runtime-ready-marker" data-testid="runtime-init-ready"
         >Runtime ready</span
@@ -559,7 +551,10 @@
       />
     {:else if activeView === "about"}
       <article class="about-page" data-testid="about-page">
-        <h2>About MakeBetterJPEGs</h2>
+        <div class="about-top">
+          <h1>MakeBetterJPEGs</h1>
+          <button type="button" data-testid="app-about-link" on:click={openConverter}>Done</button>
+        </div>
         <p>
           MakeBetterJPEGs converts your existing photos into UltraHDR images
           directly in your browser. Your files stay on your device, and output
@@ -605,6 +600,9 @@
         runtime={processingRuntime}
         runtimeExecutionProvider={runtimeInitExecutionProvider}
         {pwaUpdateState}
+        appVersion={version}
+        {runtimeStatusText}
+        onOpenAbout={openAbout}
         onValidateOfflineReadiness={validateOfflineReadiness}
         onRepairOfflineReadiness={repairOfflineReadiness}
         on:reset={handleReset}
@@ -622,7 +620,7 @@
     />
   {/if}
 
-  <footer class="footer">
+  <footer class="about-links" hidden={activeView !== "about"}>
     <a href="https://gregbenzphotography.com/hdr/#whatishdr">What is HDR?</a>
     <a href="https://github.com/sturmen/ultrahdr-pwa-svelte">Source code</a>
     <span>Version {version}</span>
@@ -631,46 +629,13 @@
 
 <style>
   .app-shell {
-    display: grid;
-    gap: 2rem;
-  }
-
-  .app-header {
-    padding-top: 0.15rem;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    min-height: 2.5rem;
-  }
-
-  h1 {
-    margin: 0;
-    font-size: clamp(1.75rem, 5vw, 2.5rem);
-    font-weight: 700;
-    overflow-wrap: anywhere;
-  }
-
-  .topbar-link {
-    border: none;
-    background: none;
-    padding: 0;
-    margin: 0;
-    font: inherit;
-    color: var(--text-link);
-    cursor: pointer;
-    font-size: 0.9rem;
-    font-weight: 500;
-  }
-
-  .topbar-link:hover {
-    text-decoration: underline;
+    min-height: 100vh;
+    min-height: 100dvh;
   }
 
   .content-area {
-    min-height: 40vh;
-    display: grid;
-    gap: 1rem;
+    min-height: 100vh;
+    min-height: 100dvh;
   }
 
   .runtime-ready-marker {
@@ -686,40 +651,43 @@
   }
 
   .drop-container {
-    max-width: 980px;
-    margin: 0 auto;
+    display: grid;
+    place-items: center;
+    min-height: 100vh;
+    min-height: 100dvh;
   }
 
   .share-loading {
     color: var(--text-secondary);
-    padding: 2rem 1rem;
-    text-align: center;
+  }
+
+  .about-page,
+  .about-links {
+    max-width: 640px;
+    margin: 0 auto;
+    padding: calc(16px + env(safe-area-inset-top, 0px)) 16px 16px;
   }
 
   .about-page {
-    max-width: 720px;
-    margin: 0 auto;
-    padding: 0.2rem 0.1rem 0.45rem;
     display: grid;
-    gap: 0.8rem;
+    gap: 12px;
   }
 
-  .about-page h2,
+  .about-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
   .about-page h3,
   .about-page p {
     margin: 0;
   }
 
-  .about-page h2 {
-    font-size: clamp(1.05rem, 2.2vw, 1.25rem);
-    letter-spacing: -0.02em;
-  }
-
   .about-page h3 {
-    font-size: 0.94rem;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
+    font-size: 13px;
+    color: var(--text-secondary);
   }
 
   .about-page p {
@@ -729,39 +697,26 @@
 
   .about-copy {
     display: grid;
-    gap: 0.7rem;
+    gap: 10px;
   }
 
-  .footer {
+  .about-links {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.35rem 0.9rem;
+    gap: 4px 16px;
     align-items: center;
-    color: var(--text-muted);
-    font-size: 0.8rem;
-    border-top: 1px solid var(--divider-subtle);
-    padding-top: 1rem;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+    color: var(--text-secondary);
+    font-size: 13px;
   }
 
-  .footer a {
+  .about-links[hidden] {
+    display: none;
+  }
+
+  .about-links a {
     min-height: 44px;
     display: inline-flex;
     align-items: center;
-    color: var(--text-link);
-    text-decoration: none;
-  }
-
-  .footer a:hover {
-    text-decoration: underline;
-  }
-
-  @media (min-width: 768px) {
-    .app-shell {
-      gap: 1.25rem;
-    }
-
-    .about-page {
-      gap: 1rem;
-    }
   }
 </style>

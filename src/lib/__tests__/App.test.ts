@@ -139,7 +139,7 @@ describe('App shell and startup gate', () => {
   it('registers launchQueue consumer on mount for PWA file handoff compatibility', async () => {
     render(App);
 
-    await screen.findByTestId('tab-convert');
+    await screen.findByTestId('editor-shell');
     expect(registerLaunchQueueConsumer).toHaveBeenCalledTimes(1);
     expect(
       screen.queryByTestId('home-processing-settings'),
@@ -153,11 +153,11 @@ describe('App shell and startup gate', () => {
     render(App);
 
     expect(screen.getByTestId('runtime-init-loading')).toBeInTheDocument();
-    expect(screen.queryByTestId('tab-convert')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('editor-shell')).not.toBeInTheDocument();
 
     initGate.resolve({ ready: true, resolvedExecutionProvider: 'webgl' });
     await waitFor(() => {
-      expect(screen.getByTestId('tab-convert')).toBeInTheDocument();
+      expect(screen.getByTestId('editor-shell')).toBeInTheDocument();
     });
     expect(screen.getByTestId('runtime-init-provider')).toHaveTextContent(/webgl/i);
   });
@@ -174,68 +174,61 @@ describe('App shell and startup gate', () => {
       expect(runtimeInitializeMock).toHaveBeenCalledTimes(1);
       expect(appTestMocks.warmRuntimeForUpdatedAssetVersion).toHaveBeenCalledTimes(1);
     });
-    expect(screen.queryByTestId('tab-convert')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('editor-shell')).not.toBeInTheDocument();
 
     warmupGate.resolve();
     await waitFor(() => {
-      expect(screen.getByTestId('tab-convert')).toBeInTheDocument();
+      expect(screen.getByTestId('editor-shell')).toBeInTheDocument();
     });
   });
 
-  it('renders a minimal header and keeps trust messaging on the About page', async () => {
+  it('renders the editor without app chrome and keeps trust messaging on the About page', async () => {
     render(App);
 
-    await screen.findByRole('heading', { name: /^MakeBetterJPEGs$/i });
-    await screen.findByTestId('tab-convert');
+    await screen.findByTestId('editor-shell');
 
     expect(screen.getByTestId('app-shell')).toBeInTheDocument();
-    expect(screen.getByTestId('app-topbar')).toBeInTheDocument();
-    expect(screen.getByTestId('app-about-link')).toBeInTheDocument();
+    expect(screen.queryByTestId('app-topbar')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /^MakeBetterJPEGs$/i })).not.toBeInTheDocument();
     expect(
       screen.queryByText(/try google chrome on windows\/macos if you run into issues/i),
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/private processing/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/works offline/i)).not.toBeInTheDocument();
-      expect(screen.queryByText(/no cloud upload/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /MakeBetterJPEGs\.com/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/no cloud upload/i)).not.toBeInTheDocument();
   });
 
-  it('opens About page from the compact top bar and moves Back to Converter into the header', async () => {
+  it('opens About from Settings and returns with Done', async () => {
     render(App);
 
-    await screen.findByTestId('tab-convert');
+    await screen.findByTestId('editor-shell');
+    await fireEvent.click(screen.getByTestId('open-settings'));
+    expect(screen.getByTestId('app-version')).toHaveTextContent(/^Version /);
     await fireEvent.click(screen.getByTestId('app-about-link'));
 
-    expect(
-      screen.getByRole('heading', { name: /About MakeBetterJPEGs$/i }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('heading', { name: /About MakeBetterJPEGs\.com/i }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^MakeBetterJPEGs$/i })).toBeInTheDocument();
     expect(screen.getByText(/the app is a progressive web app/i)).toBeInTheDocument();
     expect(screen.queryByText(/share in and share out/i)).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: /back to converter/i }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /^about$/i }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByText(/back to converter/i, { selector: 'footer button' }),
-    ).not.toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: /^done$/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId('editor-shell')).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('about-page')).not.toBeInTheDocument();
   });
 
   it('returns to the converter when browser back is used from the About page', async () => {
     render(App);
 
-    await screen.findByTestId('tab-convert');
+    await screen.findByTestId('editor-shell');
+    await fireEvent.click(screen.getByTestId('open-settings'));
     await fireEvent.click(screen.getByTestId('app-about-link'));
     expect(screen.getByTestId('about-page')).toBeInTheDocument();
 
     window.history.back();
 
     await waitFor(() => {
-      expect(screen.getByTestId('tab-convert')).toBeInTheDocument();
+      expect(screen.getByTestId('editor-shell')).toBeInTheDocument();
     });
     expect(screen.queryByTestId('about-page')).not.toBeInTheDocument();
   });
@@ -256,7 +249,7 @@ describe('App shell and startup gate', () => {
     await fireEvent.click(screen.getByTestId('runtime-init-retry'));
 
     await waitFor(() => {
-      expect(screen.getByTestId('tab-convert')).toBeInTheDocument();
+      expect(screen.getByTestId('editor-shell')).toBeInTheDocument();
     });
     expect(screen.getByTestId('runtime-init-provider')).toHaveTextContent(/webgl/i);
     expect(runtimeInitializeMock).toHaveBeenCalledTimes(2);
@@ -312,7 +305,7 @@ describe('App shell and startup gate', () => {
 
     render(App);
 
-    await screen.findByTestId('tab-convert');
+    await screen.findByTestId('editor-shell');
     expect(screen.getByTestId('runtime-init-provider')).toHaveTextContent(/wasm/i);
     expect(screen.getByTestId('runtime-init-degraded')).toHaveTextContent(
       /compatibility mode/i,
@@ -325,7 +318,7 @@ describe('App shell and startup gate', () => {
 
     render(App);
 
-    await screen.findByTestId('tab-convert');
+    await screen.findByTestId('editor-shell');
     await waitFor(() => {
       expect(inputClickSpy).toHaveBeenCalled();
     });
@@ -394,7 +387,7 @@ describe('App shell and startup gate', () => {
 
     initGate.resolve({ ready: true, resolvedExecutionProvider: 'webgpu' });
     await waitFor(() => {
-      expect(screen.getByTestId('tab-convert')).toBeInTheDocument();
+      expect(screen.getByTestId('editor-shell')).toBeInTheDocument();
     });
   });
 
@@ -406,7 +399,7 @@ describe('App shell and startup gate', () => {
     render(App);
 
     await waitFor(() => {
-      expect(screen.getByTestId('tab-convert')).toBeInTheDocument();
+      expect(screen.getByTestId('editor-shell')).toBeInTheDocument();
     });
     expect(
       screen.queryByTestId('home-processing-settings'),

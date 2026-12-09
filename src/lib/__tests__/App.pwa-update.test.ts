@@ -112,7 +112,7 @@ describe("App PWA update UX", () => {
     };
 
     render(App);
-    await screen.findByTestId("tab-convert");
+    await screen.findByTestId("editor-shell");
     expect(screen.queryByText(/checking for updates/i)).not.toBeInTheDocument();
   });
 
@@ -127,7 +127,7 @@ describe("App PWA update UX", () => {
     };
 
     render(App);
-    await screen.findByTestId("tab-convert");
+    await screen.findByTestId("editor-shell");
     expect(screen.getByTestId("pwa-update-snackbar")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /reload/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /dismiss/i })).toBeInTheDocument();
@@ -180,7 +180,7 @@ describe("App PWA update UX", () => {
     };
 
     render(App);
-    await screen.findByTestId("tab-convert");
+    await screen.findByTestId("editor-shell");
     expect(screen.getByTestId("pwa-update-snackbar")).toBeInTheDocument();
     expect(screen.getByText(/reload will happen when processing becomes idle/i)).toBeInTheDocument();
   });
@@ -203,7 +203,7 @@ describe("App PWA update UX", () => {
     };
 
     render(App);
-    await screen.findByTestId("tab-convert");
+    await screen.findByTestId("editor-shell");
 
     expect(screen.queryByTestId("offline-readiness-card")).not.toBeInTheDocument();
     expect(screen.queryByText(/repair needed before offline conversion/i)).not.toBeInTheDocument();

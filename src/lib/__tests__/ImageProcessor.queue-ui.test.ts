@@ -3,6 +3,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { finishedItemCount, itemState, queueItems } from './helpers/editor-queries.ts';
 import ImageProcessor from '../ImageProcessor.svelte';
 
 function createDeferred() {
@@ -89,23 +90,19 @@ describe('ImageProcessor queue-centric workflow cards', () => {
       .mockImplementationOnce(async () => new Blob(['second'], { type: 'image/jpeg' }));
 
     renderProcessor({ files: makeFiles(2) });
-    await fireEvent.click(screen.getByTestId('tab-results'));
 
     await waitFor(() => {
-      expect(screen.getByTestId('results-grid')).toBeInTheDocument();
+      expect(queueItems()).toHaveLength(2);
     });
-
-    const cards = [screen.getByTestId('workflow-card-0'), screen.getByTestId('workflow-card-1')];
-    expect(cards).toHaveLength(2);
     await waitFor(() => {
-      expect(within(screen.getByTestId('workflow-card-0')).getByText(/Generating gain map \d+%/i)).toBeInTheDocument();
-      expect(within(screen.getByTestId('workflow-card-0')).getByTestId('workflow-card-progress-0')).toBeInTheDocument();
+      expect(itemState(0)).toBe('converting');
+      expect(within(screen.getByTestId('queue-item-0')).getByText(/^Converting · \d+%$/)).toBeInTheDocument();
+      expect(screen.getByRole('progressbar', { name: 'photo-0.jpg progress' })).toBeInTheDocument();
     });
-    expect(within(screen.getByTestId('workflow-card-1')).getByText('Queued')).toBeInTheDocument();
-    expect(within(screen.getByTestId('workflow-card-1')).queryByTestId('workflow-card-progress-1')).not.toBeInTheDocument();
-    expect(screen.getByTestId('workflow-card-0')).toHaveClass('pending');
-    expect(screen.getByTestId('workflow-card-1')).toHaveClass('pending');
-    expect(screen.getByTestId('results-container')).not.toHaveClass('loading');
+    expect(itemState(1)).toBe('waiting');
+    expect(within(screen.getByTestId('queue-item-1')).getByText('Waiting')).toBeInTheDocument();
+    expect(screen.getByTestId('queue-title')).toHaveTextContent('Converting 1 of 2');
+    expect(screen.getByTestId('batch-progress')).toBeInTheDocument();
 
     firstGate.resolve();
   });
@@ -133,15 +130,17 @@ describe('ImageProcessor queue-centric workflow cards', () => {
       });
 
     renderProcessor({ files: makeFiles(2) });
-    await fireEvent.click(screen.getByTestId('tab-results'));
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /^export \(1\)$/i })).toBeInTheDocument();
+      expect(itemState(0)).toBe('ready');
+      expect(screen.getByTestId('save-all')).toBeEnabled();
     });
+    expect(itemState(1)).toBe('converting');
 
-    await fireEvent.click(screen.getByTestId('result-select-0'));
-    expect(screen.getByRole('button', { name: /^export \(0\)$/i })).toBeInTheDocument();
-    expect(screen.queryByTestId('workflow-card-select-1')).not.toBeInTheDocument();
+    await fireEvent.click(screen.getByTestId('save-all'));
+    const sheet = screen.getByTestId('export-sheet');
+    expect(within(sheet).getByRole('button', { name: /^download$/i })).toBeInTheDocument();
+    expect(within(sheet).queryByRole('button', { name: /download zip/i })).not.toBeInTheDocument();
 
     secondGate.resolve();
   });
@@ -167,13 +166,12 @@ describe('ImageProcessor queue-centric workflow cards', () => {
     });
 
     renderProcessor({ files: makeFiles(1) });
-    await fireEvent.click(screen.getByTestId('tab-results'));
 
     await waitFor(() => {
-      expect(screen.getByTestId('result-thumbnail-0')).toBeInTheDocument();
+      expect(screen.getByTestId('preview-expand')).toBeInTheDocument();
     });
 
-    await fireEvent.click(screen.getByTestId('result-thumbnail-0'));
+    await fireEvent.click(screen.getByTestId('preview-expand'));
     expect(screen.getByTestId('photo-viewer-modal')).toBeInTheDocument();
     expect(screen.getByTestId('photo-viewer-image')).toHaveAttribute('alt', 'photo-0.jpg');
 
@@ -209,12 +207,11 @@ describe('ImageProcessor queue-centric workflow cards', () => {
     });
 
     renderProcessor({ files: makeFiles(1) });
-    await fireEvent.click(screen.getByTestId('tab-results'));
 
     await waitFor(() => {
-      expect(screen.getByTestId('workflow-card-progress-0')).toBeInTheDocument();
+      expect(screen.getByRole('progressbar', { name: 'photo-0.jpg progress' })).toBeInTheDocument();
     });
-    expect(screen.getByText(/Preparing HDR input \d+%/i)).toBeInTheDocument();
+    expect(itemState(0)).toBe('converting');
 
     firstGate.resolve();
   });
@@ -248,11 +245,11 @@ describe('ImageProcessor queue-centric workflow cards', () => {
     });
 
     renderProcessor({ files: makeFiles(1) });
-    await fireEvent.click(screen.getByTestId('tab-results'));
 
     await waitFor(() => {
-      expect(screen.getByTestId('workflow-card-progress-0')).toBeInTheDocument();
+      expect(screen.getByRole('progressbar', { name: 'photo-0.jpg progress' })).toBeInTheDocument();
     });
+    expect(itemState(0)).toBe('converting');
 
     firstGate.resolve();
   });

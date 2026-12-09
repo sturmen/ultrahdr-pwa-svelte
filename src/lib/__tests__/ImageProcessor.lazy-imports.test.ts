@@ -2,6 +2,7 @@
  * @vitest-environment jsdom
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { finishedItemCount, itemState, queueItems } from './helpers/editor-queries.ts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DIAGNOSTICS_REPORTS_KEY } from '../diagnostics.ts';
@@ -87,15 +88,14 @@ describe('ImageProcessor lazy imports', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByTestId('tab-results')).toHaveTextContent('2');
+      expect(finishedItemCount()).toBe(2);
     });
 
-    await fireEvent.click(screen.getByTestId('tab-results'));
-    await fireEvent.click(screen.getByRole('button', { name: /^export/i }));
+    await fireEvent.click(screen.getByTestId('save-all'));
 
     const exportSheet = screen.getByTestId('export-sheet');
     const zipButton = within(exportSheet).getByRole('button', {
-      name: /download as single zip file/i,
+      name: /download zip/i,
     });
 
     await fireEvent.click(zipButton);

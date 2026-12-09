@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import ImageProcessor from '../ImageProcessor.svelte';
 import { DIAGNOSTICS_REPORTS_KEY } from '../diagnostics.ts';
 
@@ -255,6 +255,7 @@ describe('ImageProcessor automation API', () => {
     await waitFor(() => {
       expect(runtimeProcessMock).toHaveBeenCalledTimes(1);
     });
+    await fireEvent.click(screen.getByTestId('open-settings'));
     expect(screen.getByTestId('pipeline-file-name')).toHaveTextContent('reset-me.jpg');
 
     const resetResult = await automationApi?.resetState();

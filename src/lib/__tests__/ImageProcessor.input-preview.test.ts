@@ -286,7 +286,7 @@ describe('ImageProcessor input previews', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getAllByTestId('workflow-card-0').length).toBeGreaterThan(0);
+      expect(screen.getAllByTestId('queue-item-0').length).toBeGreaterThan(0);
     });
 
     expect(previewMocks.decodeHeifPreviewImageMock).not.toHaveBeenCalled();
@@ -315,7 +315,7 @@ describe('ImageProcessor input previews', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getAllByTestId('workflow-card-0').length).toBeGreaterThan(0);
+      expect(screen.getAllByTestId('queue-item-0').length).toBeGreaterThan(0);
     });
     expect(previewMocks.storeQueuePreviewBlobMock).not.toHaveBeenCalled();
   });

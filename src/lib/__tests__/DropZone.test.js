@@ -70,20 +70,26 @@ describe('DropZone - file eligibility helpers', () => {
 });
 
 describe('DropZone - touch-first UI and fallbacks', () => {
-  it('renders mobile upload-only affordance', () => {
-    window.matchMedia = createMatchMedia(false);
+  it('renders one large add target that names the supported formats', () => {
     render(DropZone);
 
     expect(screen.getByTestId('upload-drop-zone')).toBeTruthy();
-    expect(screen.getByText(/tap to upload images/i)).toBeTruthy();
-    expect(screen.queryByText(/drag and drop/i)).not.toBeInTheDocument();
+    const target = screen.getByRole('button', { name: /add images/i });
+    expect(target).toHaveAccessibleDescription('HEIC, JPEG, PNG, TIFF, WebP');
   });
 
-  it('renders combined drag-or-upload affordance on desktop', () => {
-    window.matchMedia = createMatchMedia(true);
+  it('opens the file picker from the add target', async () => {
     render(DropZone);
+    const input = document.getElementById('file-upload');
+    const click = vi.spyOn(input, 'click');
+    await fireEvent.click(screen.getByRole('button', { name: /add images/i }));
+    expect(click).toHaveBeenCalledTimes(1);
+  });
 
-    expect(screen.getByText(/drag and drop images, or click to upload/i)).toBeTruthy();
+  it('renders a small drop strip in hint mode', () => {
+    render(DropZone, { props: { variant: 'hint', inputId: 'hint-input' } });
+    expect(screen.getByRole('button', { name: /drop images here/i })).toBeTruthy();
+    expect(document.getElementById('hint-input')).toBeTruthy();
   });
 
   it('filters unsupported files when DataTransfer.items API is unavailable', async () => {

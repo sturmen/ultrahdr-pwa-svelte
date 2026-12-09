@@ -3,6 +3,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { finishedItemCount, itemState, queueItems } from './helpers/editor-queries.ts';
 
 const storageMocks = vi.hoisted(() => ({
   runtimeProcessMock: vi.fn(),
@@ -304,7 +305,6 @@ describe('ImageProcessor storage-backed queue', () => {
       expect(screen.getByText(/1 missing/i)).toBeInTheDocument();
     });
 
-    await fireEvent.click(screen.getByTestId('tab-results'));
     expect(screen.getByText(/restore failed: input missing/i)).toBeInTheDocument();
   });
 
@@ -355,11 +355,10 @@ describe('ImageProcessor storage-backed queue', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByTestId('queue-overflow-trigger')).toBeInTheDocument();
+      expect(screen.getByTestId('failed-item-panel')).toBeInTheDocument();
     });
 
-    await fireEvent.click(screen.getByTestId('queue-overflow-trigger'));
-    await fireEvent.click(screen.getByRole('button', { name: /^retry failed$/i }));
+    await fireEvent.click(screen.getByRole('button', { name: /^retry$/i }));
 
     await waitFor(() => {
       expect(runtimeProcessMock).toHaveBeenCalledTimes(1);
@@ -385,13 +384,12 @@ describe('ImageProcessor storage-backed queue', () => {
       },
     });
 
-    await fireEvent.click(screen.getByTestId('tab-results'));
     await waitFor(() => {
       expect(storeQueueOutputBlobMock).toHaveBeenCalledWith(0, expect.any(Blob));
-      expect(screen.getByRole('button', { name: /^export \(1\)$/i })).toBeInTheDocument();
+      expect(screen.getByTestId('save-all')).toBeEnabled();
     });
 
-    await fireEvent.click(screen.getByRole('button', { name: /^export \(1\)$/i }));
+    await fireEvent.click(screen.getByTestId('save-all'));
     await fireEvent.click(screen.getByRole('button', { name: /^download$/i }));
 
     await waitFor(() => {
@@ -465,8 +463,10 @@ describe('ImageProcessor storage-backed queue', () => {
       }),
     );
 
-    await fireEvent.click(screen.getByTestId('tab-results'));
-    await fireEvent.click(screen.getByRole('button', { name: /^export \(1\)$/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId('save-all')).toBeEnabled();
+    });
+    await fireEvent.click(screen.getByTestId('save-all'));
     await fireEvent.click(screen.getByRole('button', { name: /^download$/i }));
 
     await waitFor(() => {
@@ -474,7 +474,7 @@ describe('ImageProcessor storage-backed queue', () => {
     });
   });
 
-  it('restores completed items from preview storage without hydrating the full output artifact', async () => {
+  it('restores completed items from preview storage and hydrates only the previewed output', async () => {
     loadQueueStateMock.mockResolvedValue({
       workflowState: 'PROCESSING_DONE',
       settingsVersion: 1,
@@ -485,6 +485,14 @@ describe('ImageProcessor storage-backed queue', () => {
         {
           id: 0,
           name: 'done.jpg',
+          status: 'completed',
+          settingsVersion: 1,
+          error: null,
+          processingPath: 'generated',
+        },
+        {
+          id: 1,
+          name: 'done-too.jpg',
           status: 'completed',
           settingsVersion: 1,
           error: null,
@@ -510,10 +518,11 @@ describe('ImageProcessor storage-backed queue', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByTestId('tab-results')).toHaveTextContent('1');
+      expect(finishedItemCount()).toBe(2);
     });
 
-    expect(getQueueOutputBlobMock).not.toHaveBeenCalled();
+    expect(getQueueOutputBlobMock).not.toHaveBeenCalledWith(1);
+    expect(getQueueOutputBlobMock.mock.calls.every(([queueId]) => queueId === 0)).toBe(true);
   });
 
   it('marks a completed item stale when settings change during output finalization', async () => {
@@ -540,17 +549,16 @@ describe('ImageProcessor storage-backed queue', () => {
       expect(runtimeProcessMock).toHaveBeenCalledTimes(1);
     });
 
-    await fireEvent.input(screen.getByLabelText(/^hdr strength$/i), {
+    await fireEvent.input(screen.getByLabelText(/^hdr strength/i), {
       target: { value: '4.0' },
     });
 
     previewGate.resolve(new Blob(['delayed-output-preview'], { type: 'image/jpeg' }));
 
     await waitFor(() => {
-      expect(screen.getByTestId('tab-results')).toHaveTextContent('1');
+      expect(finishedItemCount()).toBe(1);
     });
 
-    await fireEvent.click(screen.getByTestId('tab-convert'));
 
     await waitFor(() => {
       expect(screen.getByTestId('stale-reprocess-prompt')).toBeInTheDocument();
@@ -577,10 +585,10 @@ describe('ImageProcessor storage-backed queue', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByTestId('workflow-card-0')).toBeInTheDocument();
+      expect(screen.getByTestId('queue-item-0')).toBeInTheDocument();
     });
 
-    await fireEvent.click(screen.getByTitle('Remove image'));
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove photo-0.jpg' }));
 
     await waitFor(() => {
       expect(deleteQueuePayloadsMock).toHaveBeenCalledWith(0);

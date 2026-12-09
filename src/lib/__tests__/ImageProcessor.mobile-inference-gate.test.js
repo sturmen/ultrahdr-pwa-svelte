@@ -3,6 +3,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { finishedItemCount } from './helpers/editor-queries.ts';
 import ImageProcessor from '../ImageProcessor.svelte';
 
 const runtimeProcessMock = vi.fn(async (_file, options = {}) => {
@@ -374,8 +375,10 @@ describe('ImageProcessor smartphone inference warning gate', () => {
     await waitFor(() => {
       expect(runtimeProcessMock).toHaveBeenCalledTimes(1);
     });
+    await waitFor(() => {
+      expect(finishedItemCount()).toBe(1);
+    });
 
-    await fireEvent.click(screen.getByTestId('tab-convert'));
     await addFiles([makeFile('unsafe-b.jpg')]);
     await waitFor(() => {
       expect(runtimeProcessMock).toHaveBeenCalledTimes(2);

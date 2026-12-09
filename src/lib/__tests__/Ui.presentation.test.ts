@@ -5,16 +5,16 @@ import InitializationGate from '../InitializationGate.svelte';
 
 const source = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8');
 
-describe('iOS presentation contract', () => {
-  it('uses system typography, adaptive grouped surfaces, safe areas and reduced motion', () => {
+describe('presentation contract', () => {
+  it('uses the design type, dark ground, safe areas and reduced motion', () => {
     const css = source('../../app.css');
-    expect(css).toContain('font-family: -apple-system');
-    expect(css).toContain('--bg-color: #f2f2f7');
-    expect(css).toContain('--bg-color: #000000');
-    expect(css).toContain('prefers-color-scheme: dark');
-    expect(css).toContain('safe-area-inset-top');
+    const shell = source('../ui/EditorShell.svelte');
+    expect(css).toContain('font-family: Inter');
+    expect(css).toContain('--bg-color: #111214');
+    expect(shell).toContain('safe-area-inset-top');
+    expect(shell).toContain('safe-area-inset-bottom');
     expect(css).toContain('prefers-reduced-motion: reduce');
-    expect(css).toMatch(/min-height: 44px/);
+    expect(css).toMatch(/button \{[^}]*min-height: 44px/);
   });
 
   it('anchors diagnostics to a safe-area-aware bottom sheet', () => {
@@ -25,20 +25,21 @@ describe('iOS presentation contract', () => {
   });
 
   it('keeps progress fills compact and primary actions touch sized', () => {
-    const processor = source('../ImageProcessor.svelte');
-    const progressFill = processor.match(/\.progress-fill\s*\{([^}]+)\}/)?.[1];
-    const primaryButton = processor.match(/button\.primary\s*\{([^}]+)\}/)?.[1];
+    const status = source('../ui/ProcessingStatus.svelte');
+    const css = source('../../app.css');
+    const progressFill = status.match(/\.progress-fill\s*\{([^}]+)\}/)?.[1];
+    const primaryButton = css.match(/button\.primary\s*\{([^}]+)\}/)?.[1];
     expect(progressFill).toContain('height: 100%');
     expect(progressFill).not.toContain('min-height');
     expect(progressFill).not.toContain('padding');
-    expect(primaryButton).toContain('min-height: 44px');
     expect(primaryButton).toContain('background: var(--primary-color)');
   });
 
-  it('matches installed app chrome to the grouped light background', () => {
+  it('matches installed app chrome to the dark ground', () => {
     expect(source('../../../index.html')).toContain('viewport-fit=cover');
     expect(source('../../../index.html')).toContain('name="theme-color"');
-    expect(source('../../../vite.config.ts')).toContain("theme_color: '#f2f2f7'");
+    expect(source('../../../index.html')).toContain('content="#111214"');
+    expect(source('../../../vite.config.ts')).toContain("theme_color: '#111214'");
   });
 
   it('keeps initialization copy to progress and actions', () => {

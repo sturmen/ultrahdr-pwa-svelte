@@ -63,7 +63,7 @@ describe("ImageProcessor offline readiness settings", () => {
 
     expect(screen.queryByTestId("offline-readiness-card")).not.toBeInTheDocument();
 
-    await fireEvent.click(screen.getByTestId("floating-gear"));
+    await fireEvent.click(screen.getByTestId("open-settings"));
     const settingsSheet = screen.getByTestId("settings-sheet");
     const offlineReadinessCard = within(settingsSheet).getByTestId("offline-readiness-card");
 

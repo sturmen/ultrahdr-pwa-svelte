@@ -3,6 +3,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { finishedItemCount, itemState, queueItems } from './helpers/editor-queries.ts';
 import {
   DIAGNOSTICS_ACTIVE_SESSION_KEY,
   DIAGNOSTICS_REPORTS_KEY,
@@ -122,7 +123,7 @@ describe('ImageProcessor diagnostics', () => {
       },
     });
 
-    await fireEvent.click(screen.getByTestId('floating-gear'));
+    await fireEvent.click(screen.getByTestId('open-settings'));
     await fireEvent.click(screen.getByTestId('open-debug-report'));
 
     const dialog = await screen.findByTestId('diagnostics-report-dialog');
@@ -160,7 +161,7 @@ describe('ImageProcessor diagnostics', () => {
       },
     });
 
-    await fireEvent.click(screen.getByTestId('floating-gear'));
+    await fireEvent.click(screen.getByTestId('open-settings'));
     await fireEvent.click(screen.getByTestId('open-debug-report'));
 
     const textarea = await screen.findByLabelText(/diagnostics timeline/i);
@@ -440,7 +441,7 @@ describe('ImageProcessor diagnostics', () => {
     releaseProcessing(new Blob(['first-output'], { type: 'image/jpeg' }));
 
     await waitFor(() => {
-      expect(screen.getByTestId('tab-results')).toHaveTextContent('1');
+      expect(finishedItemCount()).toBe(1);
     });
 
     const finalEvents = readPersistedDiagnosticsEvents();

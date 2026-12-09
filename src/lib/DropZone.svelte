@@ -1,11 +1,15 @@
 <script lang="ts">
-  import { createEventDispatcher, onMount } from "svelte";
+  import { createEventDispatcher } from "svelte";
   import {
     ACCEPTED_IMAGE_INPUT_TYPES,
     isSupportedImageInputName,
+    SUPPORTED_FORMATS_LABEL,
   } from "./image-family.ts";
 
   export let allowMultiple = true;
+  /** target: the large empty-state add target; hint: a small drop strip. */
+  export let variant: "target" | "hint" = "target";
+  export let inputId = "file-upload";
 
   type DropZoneEvents = {
     files: File[];
@@ -40,7 +44,7 @@
 
   const dispatch = createEventDispatcher<DropZoneEvents>();
   let isDragOver = false;
-  let isDesktopLayout = false;
+  let inputElement: HTMLInputElement | null = null;
 
   function isEligibleFile(fileName: string): boolean {
     return isSupportedImageInputName(fileName);
@@ -232,136 +236,96 @@
     }
   }
 
-  onMount(() => {
-    let mediaQuery: MediaQueryList | null = null;
-    let handleMediaChange: ((event: MediaQueryListEvent) => void) | null = null;
-
-    if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
-      mediaQuery = window.matchMedia("(min-width: 1024px)");
-      handleMediaChange = (event) => {
-        isDesktopLayout = event.matches;
-      };
-      isDesktopLayout = mediaQuery.matches;
-
-      if (typeof mediaQuery.addEventListener === "function") {
-        mediaQuery.addEventListener("change", handleMediaChange);
-      } else if (typeof mediaQuery.addListener === "function") {
-        mediaQuery.addListener(handleMediaChange);
-      }
-    }
-
-    return () => {
-      if (mediaQuery && handleMediaChange) {
-        if (typeof mediaQuery.removeEventListener === "function") {
-          mediaQuery.removeEventListener("change", handleMediaChange);
-        } else if (typeof mediaQuery.removeListener === "function") {
-          mediaQuery.removeListener(handleMediaChange);
-        }
-      }
-    };
-  });
+  function openPicker() {
+    inputElement?.click();
+  }
 </script>
 
 <div
-  class="drop-zone"
+  class="drop-zone {variant}"
   class:active={isDragOver}
   on:dragover={handleDragOver}
   on:dragleave={handleDragLeave}
   on:drop={handleDrop}
-  role="button"
-  tabindex="0"
-  aria-label={isDesktopLayout ? "Drag and drop or upload images" : "Upload images"}
+  role="region"
+  aria-label="Drop images"
   data-testid="upload-drop-zone"
 >
   <input
     type="file"
-    id="file-upload"
+    id={inputId}
     multiple={allowMultiple}
     accept={ACCEPTED_IMAGE_INPUT_TYPES}
     on:change={handleFiles}
+    bind:this={inputElement}
     hidden
   />
-  <label for="file-upload" class="drop-label" aria-label="Pick Images">
-    <div class="primary-invite">
-      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
-        <path
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"
-        />
-      </svg>
-      <span>
-        {isDesktopLayout ? "Drag and drop images, or click to upload." : "Tap to upload images."}
-      </span>
-    </div>
-    <p class="sub-text">Supports JPG, PNG, WebP, HEIC, HEIF, HIF, and TIFF</p>
-  </label>
+  {#if variant === "target"}
+    <button type="button" class="target" on:click={openPicker} aria-label="Add images" aria-describedby="drop-formats">
+      <svg aria-hidden="true" width="56" height="56" viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="12" width="40" height="32" rx="6" /><path d="M8 36l11-10 9 8 6-5 14 11" /><circle cx="38" cy="22" r="3" /></svg>
+      <span class="title">Add images</span>
+      <span class="formats" id="drop-formats">{SUPPORTED_FORMATS_LABEL}</span>
+    </button>
+  {:else}
+    <button type="button" class="hint" on:click={openPicker}>Drop images here</button>
+  {/if}
 </div>
 
 <style>
   .drop-zone {
-    border: 1px solid var(--border-subtle);
+    display: flex;
+    min-height: 0;
     border-radius: var(--radius-xl);
-    padding: 2.5rem 1.5rem;
-    text-align: center;
-    transition: background-color 160ms ease, border-color 160ms ease;
-    background: var(--surface-color);
-    backdrop-filter: blur(14px) saturate(115%);
-    cursor: pointer;
-    min-height: 44px;
+    border: 1px dashed var(--border-dashed);
+    transition: border-color 160ms ease, background-color 160ms ease;
+  }
+
+  .drop-zone.target {
+    flex-grow: 1;
+  }
+
+  .drop-zone.hint {
+    flex-grow: 0;
+    border-radius: var(--radius-md);
   }
 
   .drop-zone.active {
     border-color: var(--primary-color);
-    background: color-mix(in srgb, var(--surface-interactive) 78%, transparent);
-    transform: translateY(-1px);
+    background: rgba(255, 178, 36, 0.08);
   }
 
-  .drop-label {
-    cursor: pointer;
-    display: grid;
-    gap: 1rem;
-    justify-items: center;
+  .target,
+  .hint {
+    flex-grow: 1;
+    background: transparent;
+    border-radius: inherit;
   }
 
-  .primary-invite {
+  .target {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.6rem;
-    min-height: 44px;
-    width: fit-content;
-    padding: 0.52rem 0.88rem;
-    border-radius: 16px;
-    background: transparent;
-    color: var(--text-link);
-    font-weight: 700;
-    letter-spacing: 0.01em;
+    justify-content: center;
+    gap: 16px;
+    color: var(--primary-color);
   }
 
-  .primary-invite svg {
-    width: 36px;
-    height: 36px;
-  }
-
-  .primary-invite span {
-    line-height: 1.35;
-  }
-
-  p {
-    margin: 0;
+  .title {
+    font-size: 22px;
+    font-weight: 600;
     color: var(--text-color);
   }
 
-  .sub-text {
-    font-size: 0.76rem;
-    color: var(--text-muted);
+  .formats {
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--text-secondary);
   }
 
-  @media (min-width: 768px) {
-    .drop-zone {
-      padding: 4rem 2rem;
-    }
-
+  .hint {
+    min-height: 52px;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--text-secondary);
   }
 </style>
