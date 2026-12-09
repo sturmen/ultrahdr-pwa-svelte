@@ -294,14 +294,14 @@
     background: rgba(255, 178, 36, 0.08);
   }
 
-  .target,
-  .hint {
+  button.target,
+  button.hint {
     flex-grow: 1;
     background: transparent;
     border-radius: inherit;
   }
 
-  .target {
+  button.target {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -322,7 +322,7 @@
     color: var(--text-secondary);
   }
 
-  .hint {
+  button.hint {
     min-height: 52px;
     font-size: 13px;
     font-weight: 400;
