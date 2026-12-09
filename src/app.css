@@ -124,3 +124,34 @@ summary { min-height: 44px; align-content: center; cursor: pointer; }
     scroll-behavior: auto !important;
   }
 }
+
+/* Hinge layouts: overlays stay inside one segment. The image viewer takes the
+   image side; dialogs and the update bar take the touch side. */
+html[data-layout='unfolded'] .photo-viewer-modal {
+  right: auto;
+  width: env(viewport-segment-width 0 0, 50%);
+}
+
+html[data-layout='half-open'] .photo-viewer-modal {
+  bottom: auto;
+  height: env(viewport-segment-height 0 0, 50%);
+}
+
+html[data-layout='unfolded'] :is(.blocking-modal-card, .diagnostics-modal-card) {
+  left: calc(env(viewport-segment-left 1 0, 50%) + env(viewport-segment-width 1 0, 50%) / 2);
+  max-width: calc(env(viewport-segment-width 1 0, 50%) - 32px);
+}
+
+html[data-layout='unfolded'] .pwa-update-snackbar {
+  left: calc(env(viewport-segment-left 1 0, 50%) + 0.75rem);
+}
+
+html[data-layout='half-open'] .blocking-modal-card {
+  top: calc(env(viewport-segment-top 0 1, 50%) + env(viewport-segment-height 0 1, 50%) / 2);
+  max-height: calc(env(viewport-segment-height 0 1, 50%) - 32px);
+  overflow: auto;
+}
+
+html[data-layout='half-open'] .diagnostics-modal-card {
+  max-height: env(viewport-segment-height 0 1, 50%);
+}
