@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390">
+<title>Folded, one column</title>
+<!-- Design mock. Frame: 390 x 844 CSS px. Compact · slab phone, folded cover screen, narrow browser -->
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+</style>
+</head>
+<body>
+<div style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; background: #111214; color: #f2f2f2; font-family: Inter, Helvetica Neue, Arial, sans-serif">
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; height: 56px; box-sizing: border-box">
+<div style="font-size: 17px; font-weight: 600">3 images</div>
+<div style="display: flex; gap: 8px">
+<button aria-label="Add images" style="width: 44px; height: 44px; border-radius: 22px; border: 0; background: #1c1d21; color: #f2f2f2; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg></button>
+<button aria-label="Settings" style="width: 44px; height: 44px; border-radius: 22px; border: 0; background: #1c1d21; color: #f2f2f2; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h8M15 6h2M3 14h2M9 14h8"/><circle cx="13" cy="6" r="2"/><circle cx="7" cy="14" r="2"/></svg></button>
+</div>
+</div>
+<div style="position: relative; flex-grow: 1; min-height: 0; overflow: hidden">
+<svg role="img" aria-label="Sunset photo being converted" viewBox="0 0 400 520" preserveAspectRatio="xMidYMid slice" style="position: absolute; inset: 0; width: 100%; height: 100%"><defs><linearGradient id="skyA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2a5c"/><stop offset="0.55" stop-color="#e2683c"/><stop offset="0.75" stop-color="#ffc45a"/></linearGradient></defs><rect width="400" height="520" fill="url(#skyA)"/><circle cx="270" cy="350" r="46" fill="#fff3c4"/><path d="M0 390 L90 330 L170 385 L250 340 L400 400 V520 H0Z" fill="#2a2140"/><path d="M0 440 L120 400 L260 450 L400 420 V520 H0Z" fill="#15121f"/></svg>
+<div style="position: absolute; top: 0; bottom: 0; left: 0; width: 50%; background: rgba(17,18,20,0.38)"></div>
+<div style="position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: #ffffff"></div>
+<button aria-label="Drag to compare SDR and HDR" style="position: absolute; top: 50%; left: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 22px; border: 0; background: #ffffff; color: #111214; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5l-4 5 4 5M13 5l4 5-4 5"/></svg></button>
+<div style="position: absolute; top: 12px; left: 12px; padding: 4px 10px; border-radius: 12px; background: rgba(17,18,20,0.8); font-size: 12px; font-weight: 600">SDR</div>
+<div style="position: absolute; top: 12px; right: 12px; padding: 4px 10px; border-radius: 12px; background: #ffb224; color: #111214; font-size: 12px; font-weight: 600">HDR</div>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; gap: 12px">
+<div style="font-size: 15px; font-weight: 500">IMG_1042.HEIC</div>
+<div style="font-size: 13px; color: #a6a8ad">4032 × 3024 · +2.3 stops</div>
+</div>
+<div style="display: flex; gap: 8px; padding: 0 16px 12px">
+<button aria-label="IMG_1042, selected" style="width: 72px; height: 72px; padding: 0; border-radius: 12px; border: 2px solid #ffb224; background: #e2683c"></button>
+<button aria-label="IMG_1043, done" style="width: 72px; height: 72px; padding: 0; border-radius: 12px; border: 2px solid #111214; background: #3c6a8f"></button>
+<button aria-label="IMG_1044, converting 60 percent" style="position: relative; width: 72px; height: 72px; padding: 0; border-radius: 12px; border: 2px solid #111214; background: #4f5a3a; color: #f2f2f2; font-size: 13px; font-weight: 600">60%</button>
+<button aria-label="Add images" style="width: 72px; height: 72px; padding: 0; border-radius: 12px; border: 1px dashed #6b6e76; background: transparent; color: #a6a8ad; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg></button>
+</div>
+<div style="display: flex; gap: 8px; padding: 12px 16px 28px; border-top: 1px solid #26272c">
+<button style="flex-grow: 1; height: 52px; border-radius: 26px; border: 0; background: #1c1d21; color: #f2f2f2; font-size: 16px; font-weight: 600">Adjust</button>
+<button style="flex-grow: 2; height: 52px; border-radius: 26px; border: 0; background: #ffb224; color: #111214; font-size: 16px; font-weight: 600">Save all</button>
+</div>
+</div>
+</body>
+</html>

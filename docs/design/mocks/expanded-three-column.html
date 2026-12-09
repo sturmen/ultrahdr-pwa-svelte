@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280">
+<title>Expanded, three columns</title>
+<!-- Design mock. Frame: 1280 x 800 CSS px. Expanded · iPad, desktop browser, Mac -->
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+input[type=range]{width:100%;accent-color:#ffb224;margin:0;height:28px}
+</style>
+</head>
+<body>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; display: flex; background: #111214; color: #f2f2f2; font-family: Inter, Helvetica Neue, Arial, sans-serif">
+<div style="width: 280px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; padding: 16px; border-right: 1px solid #26272c">
+<div style="display: flex; align-items: center; justify-content: space-between; padding-bottom: 8px">
+<div style="font-size: 17px; font-weight: 600">3 images</div>
+<button aria-label="Add images" style="width: 44px; height: 44px; border-radius: 22px; border: 0; background: #1c1d21; color: #f2f2f2; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg></button>
+</div>
+<button style="display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; border: 0; border-radius: 12px; background: #1c1d21; color: #f2f2f2; text-align: left">
+<span style="width: 48px; height: 48px; border-radius: 8px; background: #e2683c; flex-shrink: 0"></span>
+<span style="display: flex; flex-direction: column; gap: 2px; min-width: 0"><span style="font-size: 15px; font-weight: 500">IMG_1042.HEIC</span><span style="font-size: 13px; color: #b4b6bb">Ready · +2.3 stops</span></span>
+</button>
+<button style="display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; border: 0; border-radius: 12px; background: transparent; color: #f2f2f2; text-align: left">
+<span style="width: 48px; height: 48px; border-radius: 8px; background: #3c6a8f; flex-shrink: 0"></span>
+<span style="display: flex; flex-direction: column; gap: 2px; min-width: 0"><span style="font-size: 15px; font-weight: 500">IMG_1043.HEIC</span><span style="font-size: 13px; color: #b4b6bb">Saved</span></span>
+</button>
+<button style="display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; border: 0; border-radius: 12px; background: transparent; color: #f2f2f2; text-align: left">
+<span style="width: 48px; height: 48px; border-radius: 8px; background: #4f5a3a; flex-shrink: 0"></span>
+<span style="display: flex; flex-direction: column; gap: 2px; min-width: 0"><span style="font-size: 15px; font-weight: 500">IMG_1044.JPG</span><span style="font-size: 13px; color: #b4b6bb">Converting · 60%</span></span>
+</button>
+<div style="flex-grow: 1"></div>
+<div style="padding: 16px; border-radius: 12px; border: 1px dashed #6b6e76; color: #b4b6bb; font-size: 13px; text-align: center">Drop images here</div>
+</div>
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; padding: 16px; gap: 12px">
+<div style="position: relative; flex-grow: 1; min-height: 0; border-radius: 16px; overflow: hidden">
+<svg role="img" aria-label="Sunset photo being converted" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid slice" style="position: absolute; inset: 0; width: 100%; height: 100%"><defs><linearGradient id="skyW" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2a5c"/><stop offset="0.55" stop-color="#e2683c"/><stop offset="0.78" stop-color="#ffc45a"/></linearGradient></defs><rect width="400" height="400" fill="url(#skyW)"/><circle cx="270" cy="262" r="40" fill="#fff3c4"/><path d="M0 300 L90 250 L170 295 L250 255 L400 305 V400 H0Z" fill="#2a2140"/><path d="M0 345 L120 310 L260 352 L400 325 V400 H0Z" fill="#15121f"/></svg>
+<div style="position: absolute; top: 0; bottom: 0; left: 0; width: 50%; background: rgba(17,18,20,0.38)"></div>
+<div style="position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: #ffffff"></div>
+<button aria-label="Drag to compare SDR and HDR" style="position: absolute; top: 50%; left: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 22px; border: 0; background: #ffffff; color: #111214; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5l-4 5 4 5M13 5l4 5-4 5"/></svg></button>
+<div style="position: absolute; top: 12px; left: 12px; padding: 4px 10px; border-radius: 12px; background: rgba(17,18,20,0.8); font-size: 12px; font-weight: 600">SDR</div>
+<div style="position: absolute; top: 12px; right: 12px; padding: 4px 10px; border-radius: 12px; background: #ffb224; color: #111214; font-size: 12px; font-weight: 600">HDR</div>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between">
+<div style="font-size: 15px; font-weight: 500">IMG_1042.HEIC</div>
+<div style="font-size: 13px; color: #b4b6bb">4032 × 3024 · +2.3 stops · 3.1 MB</div>
+</div>
+</div>
+<div style="width: 300px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; padding: 16px; border-left: 1px solid #26272c">
+<div style="font-size: 17px; font-weight: 600; height: 44px; display: flex; align-items: center">Adjust</div>
+<div style="display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 16px; background: #1c1d21">
+<label style="display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: #b4b6bb"><span style="display: flex; justify-content: space-between"><span>Quality</span><span style="color: #f2f2f2">90</span></span><input type="range" min="50" max="100" value="90"></label>
+<label style="display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: #b4b6bb"><span style="display: flex; justify-content: space-between"><span>HDR strength</span><span style="color: #f2f2f2">+2.3 stops</span></span><input type="range" min="0" max="40" value="23"></label>
+<label style="display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: #b4b6bb"><span style="display: flex; justify-content: space-between"><span>Rotation</span><span style="color: #f2f2f2">0°</span></span><input type="range" min="0" max="3" value="0"></label>
+</div>
+<div style="flex-grow: 1"></div>
+<button style="height: 44px; border-radius: 22px; border: 0; background: #1c1d21; color: #f2f2f2; font-size: 15px; font-weight: 600">Save this image</button>
+<button style="height: 44px; border-radius: 22px; border: 0; background: #ffb224; color: #111214; font-size: 15px; font-weight: 600">Save all</button>
+</div>
+</div>
+</body>
+</html>

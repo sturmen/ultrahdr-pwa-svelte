@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390">
+<title>Compact, converting and failed</title>
+<!-- Design mock. Frame: 390 x 844 CSS px. Compact · converting, one failed -->
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+input[type=range]{width:100%;accent-color:#ffb224;margin:0;height:28px}
+</style>
+</head>
+<body>
+<div style="width: 390px; height: 844px; flex-direction: column; box-sizing: border-box; display: flex; background: #111214; color: #f2f2f2; font-family: Inter, Helvetica Neue, Arial, sans-serif">
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; height: 56px; box-sizing: border-box">
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 17px; font-weight: 600">Converting 3 of 4</span><span style="font-size: 13px; color: #b4b6bb">1 failed</span></div>
+<button style="height: 44px; padding: 0 16px; border-radius: 22px; border: 0; background: #1c1d21; color: #f2f2f2; font-size: 15px; font-weight: 600">Cancel</button>
+</div>
+<div role="progressbar" aria-label="Batch progress" aria-valuenow="65" aria-valuemin="0" aria-valuemax="100" style="height: 4px; background: #26272c"><div style="width: 65%; height: 4px; background: #ffb224"></div></div>
+<div style="flex-grow: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; background: #17181b; text-align: center">
+<svg aria-hidden="true" width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="#ff8a70" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 6l18 31H4z"/><path d="M22 18v9M22 32v.5"/></svg>
+<h1 style="margin: 0; font-size: 20px; font-weight: 600">Couldn't convert</h1>
+<div style="font-size: 14px; line-height: 20px; color: #b4b6bb; max-width: 280px">IMG_1045.CR3: unsupported RAW format</div>
+<div style="display: flex; gap: 8px; padding-top: 8px">
+<button style="height: 44px; padding: 0 20px; border-radius: 22px; border: 0; background: #2a2b31; color: #f2f2f2; font-size: 15px; font-weight: 600">Remove</button>
+<button style="height: 44px; padding: 0 20px; border-radius: 22px; border: 0; background: #2a2b31; color: #f2f2f2; font-size: 15px; font-weight: 600">Copy details</button>
+<button style="height: 44px; padding: 0 20px; border-radius: 22px; border: 0; background: #ffb224; color: #111214; font-size: 15px; font-weight: 600">Retry</button>
+</div>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; gap: 12px">
+<div style="font-size: 15px; font-weight: 500">IMG_1045.CR3</div>
+<div style="font-size: 13px; color: #ff8a70">Failed</div>
+</div>
+<div style="display: flex; gap: 12px; padding: 4px 16px 12px">
+<button aria-label="IMG_1042, saved" style="position: relative; width: 68px; height: 68px; padding: 0; border-radius: 12px; border: 2px solid #111214; background: #e2683c"><span aria-hidden="true" style="position: absolute; right: -4px; top: -4px; width: 22px; height: 22px; border-radius: 11px; background: #7ad68a; color: #111214; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; border: 2px solid #111214">✓</span></button>
+<button aria-label="IMG_1043, saved" style="position: relative; width: 68px; height: 68px; padding: 0; border-radius: 12px; border: 2px solid #111214; background: #3c6a8f"><span aria-hidden="true" style="position: absolute; right: -4px; top: -4px; width: 22px; height: 22px; border-radius: 11px; background: #7ad68a; color: #111214; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; border: 2px solid #111214">✓</span></button>
+<button aria-label="IMG_1044, converting 60 percent" style="position: relative; width: 68px; height: 68px; padding: 0; border-radius: 12px; border: 2px solid #111214; background: #4f5a3a; color: #f2f2f2; font-size: 13px; font-weight: 600">60%</button>
+<button aria-label="IMG_1045, failed, selected" style="position: relative; width: 68px; height: 68px; padding: 0; border-radius: 12px; border: 2px solid #ffb224; background: #3a3b42"><span aria-hidden="true" style="position: absolute; right: -4px; top: -4px; width: 22px; height: 22px; border-radius: 11px; background: #ff8a70; color: #111214; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; border: 2px solid #111214">!</span></button>
+</div>
+<div style="display: flex; gap: 8px; padding: 12px 16px 28px; border-top: 1px solid #26272c">
+<button style="flex-grow: 1; height: 52px; border-radius: 26px; border: 0; background: #ffb224; color: #111214; font-size: 16px; font-weight: 600">Save 2 finished</button>
+</div>
+</div>
+</body>
+</html>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280">
+<title>visionOS window with ornaments</title>
+<!-- Design mock. Frame: 1280 x 800 CSS px. visionOS · glass window with ornaments -->
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+input[type=range]{width:100%;accent-color:#ffb224;margin:0;height:28px}
+</style>
+</head>
+<body>
+<div style="position: relative; width: 1280px; height: 800px; box-sizing: border-box; background: #2b3038; color: #ffffff; font-family: Inter, Helvetica Neue, Arial, sans-serif">
+<div style="position: absolute; left: 150px; top: 60px; width: 620px; height: 560px; border-radius: 44px; overflow: hidden; background: rgba(120,124,134,0.42); border: 1px solid rgba(255,255,255,0.28)">
+<div style="position: absolute; inset: 20px; border-radius: 28px; overflow: hidden">
+<svg role="img" aria-label="Sunset photo being converted" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid slice" style="position: absolute; inset: 0; width: 100%; height: 100%"><defs><linearGradient id="skyV" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2a5c"/><stop offset="0.55" stop-color="#e2683c"/><stop offset="0.78" stop-color="#ffc45a"/></linearGradient></defs><rect width="400" height="400" fill="url(#skyV)"/><circle cx="270" cy="262" r="40" fill="#fff3c4"/><path d="M0 300 L90 250 L170 295 L250 255 L400 305 V400 H0Z" fill="#2a2140"/><path d="M0 345 L120 310 L260 352 L400 325 V400 H0Z" fill="#15121f"/></svg>
+<div style="position: absolute; top: 0; bottom: 0; left: 0; width: 50%; background: rgba(17,18,20,0.38)"></div>
+<div style="position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: #ffffff"></div>
+<button aria-label="Drag to compare SDR and HDR" style="position: absolute; top: 50%; left: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 22px; border: 0; background: #ffffff; color: #111214; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5l-4 5 4 5M13 5l4 5-4 5"/></svg></button>
+<div style="position: absolute; top: 12px; left: 12px; padding: 4px 10px; border-radius: 12px; background: rgba(17,18,20,0.8); font-size: 12px; font-weight: 600">SDR</div>
+<div style="position: absolute; top: 12px; right: 12px; padding: 4px 10px; border-radius: 12px; background: #ffb224; color: #111214; font-size: 12px; font-weight: 600">HDR</div>
+</div>
+</div>
+<div style="position: absolute; left: 44px; top: 190px; width: 76px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0; border-radius: 38px; background: rgba(120,124,134,0.42); border: 1px solid rgba(255,255,255,0.28)">
+<button aria-label="IMG_1042, selected" style="width: 52px; height: 52px; padding: 0; border-radius: 26px; border: 2px solid #ffffff; background: #e2683c"></button>
+<button aria-label="IMG_1043, saved" style="width: 52px; height: 52px; padding: 0; border-radius: 26px; border: 2px solid transparent; background: #3c6a8f"></button>
+<button aria-label="IMG_1044, converting 60 percent" style="width: 52px; height: 52px; padding: 0; border-radius: 26px; border: 2px solid transparent; background: #4f5a3a; color: #ffffff; font-size: 13px; font-weight: 600">60%</button>
+<button aria-label="Add images" style="width: 52px; height: 52px; padding: 0; border-radius: 26px; border: 0; background: rgba(255,255,255,0.16); color: #ffffff; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg></button>
+</div>
+<div style="position: absolute; left: 245px; top: 650px; width: 430px; height: 68px; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 24px; border-radius: 34px; background: rgba(120,124,134,0.42); border: 1px solid rgba(255,255,255,0.28)">
+<div style="display: flex; flex-direction: column; gap: 2px; flex-grow: 1; min-width: 0"><span style="font-size: 15px; font-weight: 600">IMG_1042.HEIC</span><span style="font-size: 13px; color: #e6e7ea">4032 × 3024 · +2.3 stops</span></div>
+<button style="height: 44px; padding: 0 24px; border-radius: 22px; border: 0; background: #ffffff; color: #111214; font-size: 15px; font-weight: 600">Save all</button>
+</div>
+<div style="position: absolute; left: 810px; top: 100px; width: 360px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; padding: 28px; border-radius: 44px; background: rgba(120,124,134,0.42); border: 1px solid rgba(255,255,255,0.28)">
+<div style="font-size: 19px; font-weight: 600">Adjust</div>
+<label style="display: flex; flex-direction: column; gap: 2px; font-size: 15px; color: #e6e7ea"><span style="display: flex; justify-content: space-between"><span>Quality</span><span style="color: #ffffff">90</span></span><input type="range" min="50" max="100" value="90" style="height: 44px"></label>
+<label style="display: flex; flex-direction: column; gap: 2px; font-size: 15px; color: #e6e7ea"><span style="display: flex; justify-content: space-between"><span>HDR strength</span><span style="color: #ffffff">+2.3 stops</span></span><input type="range" min="0" max="40" value="23" style="height: 44px"></label>
+<label style="display: flex; flex-direction: column; gap: 2px; font-size: 15px; color: #e6e7ea"><span style="display: flex; justify-content: space-between"><span>Rotation</span><span style="color: #ffffff">0°</span></span><input type="range" min="0" max="3" value="0" style="height: 44px"></label>
+</div>
+</div>
+</body>
+</html>
