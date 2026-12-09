@@ -36,6 +36,10 @@
 #include "ultrahdr_wasm.h"
 
 // Constants for error codes
+// Gain map is one quarter of the base image per dimension, matching
+// libultrahdr's kMapDimensionScaleFactorAndroidDefault.
+static const int GAIN_MAP_SCALE_FACTOR = 4;
+
 static const int ERR_OK = 0;
 static const int ERR_NULL_PTR = -1;
 static const int ERR_INVALID_FORMAT = -2;
@@ -245,6 +249,14 @@ EMSCRIPTEN_KEEPALIVE int wasm_encode(uhdr_wasm_encoder_t enc, int quality) {
   if (status.error_code != UHDR_CODEC_OK) {
     std::snprintf(state->error_message, sizeof(state->error_message),
                   "failed to set gainmap quality: %s",
+                  status.has_detail ? status.detail : "unknown error");
+    return ERR_INVALID_FORMAT;
+  }
+
+  status = uhdr_enc_set_gainmap_scale_factor(state->enc, GAIN_MAP_SCALE_FACTOR);
+  if (status.error_code != UHDR_CODEC_OK) {
+    std::snprintf(state->error_message, sizeof(state->error_message),
+                  "failed to set gainmap scale factor: %s",
                   status.has_detail ? status.detail : "unknown error");
     return ERR_INVALID_FORMAT;
   }
