@@ -186,7 +186,6 @@ export async function clearOfflineRuntimeBundle(page: Page): Promise<void> {
     window.localStorage.removeItem(storageKey);
     const prefixes = [
       'uhdr-wasm-assets',
-      'uhdr-libheif-assets',
       'uhdr-ai-models',
       'uhdr-onnx-wasm',
     ];

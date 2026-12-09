@@ -1072,29 +1072,19 @@ test.describe('UltraHDR PWA E2E Tests', () => {
             expect(hasGainMapXMP(result)).toBe(true);
         });
 
-        test('should surface a verbose decode failure for DaVinci Resolve HDR HEIC', async ({ page }) => {
+        test('should encode DaVinci Resolve Rec.2020 HEIC via the HDR-intent path', async ({ page }) => {
             await page.goto('/');
             await uploadFiles(page, [DAVINCI_HDR_HEIC]);
+            await waitForProcessing(page);
 
-            const startedAt = Date.now();
-            let errorText: string | null = null;
-            while (Date.now() - startedAt < PROCESSING_TIMEOUT) {
-                const snapshot = await getProcessingSnapshot(page);
-                if (snapshot.mobileInferenceWarningOpen) {
-                    await acknowledgeMobileInferenceWarningIfVisible(page);
-                    continue;
-                }
+            const resultCards = page.locator('.result-card');
+            await expect(resultCards).toHaveCount(1);
+            await expect(page.locator('.filename')).toContainText('test_hdr_heif_davinci_resolve');
 
-                errorText = snapshot.errorText;
-                if (errorText) {
-                    break;
-                }
-                await page.waitForTimeout(POLL_INTERVAL);
-            }
-            expect(errorText, 'expected the DaVinci HEIC to surface an error to the UI').toBeTruthy();
-            expect(errorText).toMatch(/HEIF HDR primary image decode failed/);
-            expect(errorText).toMatch(/primaries=9/);
-            expect(errorText).toMatch(/transfer=(16|18)/);
+            const result = await downloadFirstResult(page);
+            expect(result[0]).toBe(0xFF);
+            expect(result[1]).toBe(0xD8);
+            expect(hasGainMapXMP(result)).toBe(true);
         });
 
         test('should keep HEIC gain map bitmap close to source after processing', async ({ page, browserName }) => {
