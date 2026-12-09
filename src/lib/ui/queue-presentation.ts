@@ -127,3 +127,50 @@ export function saveAction(cards: QueueCardLike[]): SaveAction {
     enabled: finished.length > 0,
   };
 }
+
+export interface QueueListItem {
+  queueId: number;
+  filename: string;
+  thumbUrl: string;
+  state: ItemDisplayState;
+  status: string;
+  badge: string | null;
+  ariaLabel: string;
+}
+
+interface DetailFacts {
+  boostStops: number;
+  processingPath: string;
+  bytes?: number;
+}
+
+const FINISHED_STATES = new Set<ItemDisplayState>(['ready', 'saved', 'outdated']);
+
+function stopsText(boostStops: number): string {
+  return `+${boostStops.toFixed(1)} stops`;
+}
+
+/** Status line in list rows: ready items with a new gain map show its strength. */
+export function listStatus(item: Pick<ItemDescription, 'state' | 'status'>, facts: DetailFacts): string {
+  if (item.state === 'ready' && facts.processingPath !== 'preserved') {
+    return `${item.status} · ${stopsText(facts.boostStops)}`;
+  }
+  return item.status;
+}
+
+/** Detail under the preview: output facts once finished, otherwise the item's status. */
+export function captionDetail(item: Pick<ItemDescription, 'state' | 'status'>, facts: DetailFacts): string {
+  if (!FINISHED_STATES.has(item.state)) {
+    return item.status;
+  }
+  const parts: string[] = [];
+  if (item.state === 'outdated') {
+    parts.push('Outdated');
+  } else {
+    parts.push(facts.processingPath === 'preserved' ? 'Gain map kept' : stopsText(facts.boostStops));
+  }
+  if (Number.isFinite(facts.bytes)) {
+    parts.push(`${(Number(facts.bytes) / 1024 / 1024).toFixed(1)} MB`);
+  }
+  return parts.join(' · ');
+}

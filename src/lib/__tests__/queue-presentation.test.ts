@@ -4,6 +4,8 @@ import {
   itemDisplayState,
   saveAction,
   summarizeBatch,
+  listStatus,
+  captionDetail,
 } from '../ui/queue-presentation.ts';
 import { QUEUE_ITEM_STATES } from '../workflow-state';
 
@@ -102,5 +104,27 @@ describe('save action', () => {
         card(3, QUEUE_ITEM_STATES.FAILED),
       ]),
     ).toEqual({ label: 'Save 2 finished', queueIds: [1, 2], enabled: true });
+  });
+});
+
+describe('item detail lines', () => {
+  const ready = { state: 'ready' as const, status: 'Ready' };
+
+  it('adds the HDR strength to ready items with a generated gain map', () => {
+    expect(listStatus(ready, { boostStops: 2.34, processingPath: 'generated' })).toBe('Ready · +2.3 stops');
+    expect(listStatus(ready, { boostStops: 2.3, processingPath: 'preserved' })).toBe('Ready');
+    expect(listStatus({ state: 'saved', status: 'Saved' }, { boostStops: 2, processingPath: 'generated' })).toBe('Saved');
+  });
+
+  it('describes the previewed image under it', () => {
+    expect(
+      captionDetail(ready, { boostStops: 2.3, processingPath: 'generated', bytes: 3.1 * 1024 * 1024 }),
+    ).toBe('+2.3 stops · 3.1 MB');
+    expect(captionDetail(ready, { boostStops: 2.3, processingPath: 'preserved', bytes: 524288 })).toBe(
+      'Gain map kept · 0.5 MB',
+    );
+    expect(
+      captionDetail({ state: 'converting', status: 'Converting · 60%' }, { boostStops: 2, processingPath: 'unknown' }),
+    ).toBe('Converting · 60%');
   });
 });

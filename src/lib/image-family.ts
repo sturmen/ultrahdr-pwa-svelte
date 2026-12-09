@@ -96,3 +96,6 @@ export function isSupportedImageInputBlob(file: NamedImageBlob): boolean {
 export function isSupportedImageInputName(fileName: string): boolean {
   return USER_SELECTABLE_IMAGE_INPUT_RULES.some((rule) => matchesImageInputName(fileName, rule));
 }
+
+/** Shown under the add target; RAW is not decoded, so it is not listed. */
+export const SUPPORTED_FORMATS_LABEL = "HEIC, JPEG, PNG, TIFF, WebP";
