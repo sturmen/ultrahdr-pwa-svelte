@@ -150,7 +150,6 @@ export const DIAGNOSTICS_EVENT_NAMES = {
     sdrPixelSourceReleased: 'sdr-pixel-source-released',
     compressedPayloadReleased: 'compressed-payload-released',
     gmnetGainMapSourceReleased: 'gmnet-gain-map-source-released',
-    heifHandlesReleased: 'heif-handles-released',
     gmnetSessionIdleReleased: 'gmnet-session-idle-released',
     gmnetSessionPreCreate: 'gmnet-session-pre-create',
     gmnetSessionPostCreateGlobal: 'gmnet-session-post-create-global',
@@ -589,12 +588,6 @@ export type ProcessingMemoryDiagnosticsEvent =
       sourceBytes: number | null;
     }
   | {
-      type: 'heif-handles-released';
-      trigger: string | null;
-      releasedHandles: number | null;
-      contextFreed: boolean | null;
-    }
-  | {
       type: 'gmnet-session-idle-released';
       releasedSessionCount: number | null;
       errorCount: number | null;
@@ -795,17 +788,6 @@ function buildProcessingMemoryDiagnosticsInput(event: ProcessingMemoryDiagnostic
         context: mergeNormalizedContext({}, {
           trigger: event.trigger,
           sourceBytes: event.sourceBytes,
-        }),
-      };
-    case 'heif-handles-released':
-      return {
-        category: 'memory',
-        name: DIAGNOSTICS_EVENT_NAMES.processingMemory.heifHandlesReleased,
-        severity: 'info',
-        context: mergeNormalizedContext({}, {
-          trigger: event.trigger,
-          releasedHandles: event.releasedHandles,
-          contextFreed: event.contextFreed,
         }),
       };
     case 'gmnet-session-idle-released':

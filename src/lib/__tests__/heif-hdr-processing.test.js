@@ -3,12 +3,11 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-const decodeMock = vi.fn();
-const mockHeifFactory = vi.fn();
+const decodeMock = vi.hoisted(() => vi.fn());
 const extractExifApp1PayloadFromInputMock = vi.hoisted(() => vi.fn());
 
-vi.mock('../libheif-browser.js', () => ({
-  default: (...args) => mockHeifFactory(...args),
+vi.mock('../heif-decode.ts', () => ({
+  decodeHeifPrimaryRgba16: decodeMock,
 }));
 
 vi.mock('../input-exif.js', () => ({
@@ -51,7 +50,7 @@ function decodeFloat16(uint16) {
   return sign * (1 + fraction / 1024) * 2 ** (exponent - 15);
 }
 
-function makeInterleaved16BitRgba(width, height, pixels, { bitsPerPixel } = {}) {
+function makeInterleaved16BitRgba(width, height, pixels, { bitsPerPixel = 16 } = {}) {
   const data = new Uint8Array(width * height * 8);
   const view = new DataView(data.buffer);
   for (let i = 0; i < pixels.length; i++) {
@@ -62,19 +61,7 @@ function makeInterleaved16BitRgba(width, height, pixels, { bitsPerPixel } = {}) 
     view.setUint16(offset + 4, b, true);
     view.setUint16(offset + 6, a, true);
   }
-  return {
-    image: { delete: vi.fn() },
-    channels: [
-      {
-        id: 10,
-        width,
-        height,
-        stride: width * 8,
-        bits_per_pixel: bitsPerPixel,
-        data,
-      },
-    ],
-  };
+  return { data, width, height, strideBytes: width * 8, bitsPerPixel };
 }
 
 function makeHdrNclxBuffer({
@@ -179,39 +166,11 @@ function readPackedRgba1010102Pixel(bytes, pixelIndex = 0) {
 }
 
 describe('heif-hdr-processing.js', () => {
-  let originalFetch;
-
   beforeEach(() => {
-    originalFetch = global.fetch;
-    global.fetch = vi.fn(() =>
-      Promise.resolve({
-        ok: true,
-        arrayBuffer: () => Promise.resolve(new ArrayBuffer(1024)),
-      }),
-    );
-
-    mockHeifFactory.mockResolvedValue({
-      HeifDecoder: vi.fn().mockImplementation(function () {
-        this.decode = decodeMock;
-      }),
-      heif_colorspace: {
-        heif_colorspace_RGB: 1,
-      },
-      heif_chroma: {
-        heif_chroma_interleaved_RRGGBBAA_LE: 15,
-      },
-      heif_channel: {
-        heif_channel_interleaved: 10,
-      },
-      heif_js_decode_image2: decodeMock,
-      heif_image_release: vi.fn(),
-    });
-
     extractExifApp1PayloadFromInputMock.mockReturnValue(makeExifPayloadWithOrientation(1));
   });
 
   afterEach(() => {
-    global.fetch = originalFetch;
     vi.resetModules();
     vi.clearAllMocks();
   });
@@ -223,14 +182,7 @@ describe('heif-hdr-processing.js', () => {
     file.arrayBuffer = vi.fn(async () => source.buffer.slice(0));
 
     const pqCode = 32768;
-    decodeMock.mockReturnValueOnce([
-      {
-        get_width: () => 1,
-        get_height: () => 1,
-        handle: { id: 1 },
-      },
-    ]);
-    decodeMock.mockReturnValueOnce(
+    decodeMock.mockResolvedValueOnce(
       makeInterleaved16BitRgba(1, 1, [[pqCode, pqCode, pqCode, 65535]]),
     );
 
@@ -253,20 +205,20 @@ describe('heif-hdr-processing.js', () => {
     expect(pixel.a).toBeCloseTo(1, 3);
   });
 
-  it('uses a fresh libheif instance per decode so a grown WASM heap is not retained', async () => {
+  it('records hdr-intent-decode-failed and fails without fallback when the engine cannot decode', async () => {
+    delete globalThis.__ultrahdrDiagnosticsRecorder;
+    const diagnosticsEvents = await import('../diagnostics-events.ts');
     const { processHeifHdr } = await import('../heif-hdr-processing.js');
     const source = makeHdrNclxBuffer({ transfer: 16 });
-    const file = new File([source], 'test_hdr_no_gain_map.HIF', { type: 'image/heif' });
+    const file = new File([source], 'broken.HIF', { type: 'image/heif' });
     file.arrayBuffer = vi.fn(async () => source.buffer.slice(0));
-    for (let i = 0; i < 2; i += 1) {
-      decodeMock.mockReturnValueOnce([{ get_width: () => 1, get_height: () => 1, handle: { id: 1 } }]);
-      decodeMock.mockReturnValueOnce(makeInterleaved16BitRgba(1, 1, [[32768, 32768, 32768, 65535]]));
-    }
+    decodeMock.mockRejectedValueOnce(new Error('libheif: could not decode the primary image to RGBA16'));
 
-    await processHeifHdr(file);
-    await processHeifHdr(file);
+    await expect(processHeifHdr(file)).rejects.toThrow(/HEIF HDR primary image decode failed.*primaries=9, transfer=16.*libheif/);
 
-    expect(mockHeifFactory).toHaveBeenCalledTimes(2);
+    const failed = diagnosticsEvents.getRecordedDiagnosticsEvents(globalThis)
+      .find((e) => e.name === diagnosticsEvents.DIAGNOSTICS_EVENT_NAMES.processingMemory.hdrIntentDecodeFailed);
+    expect(failed?.context).toMatchObject({ source: 'heif', primaries: 9, transfer: 16, filename: 'broken.HIF' });
   });
 
   it('returns hdr-intent-heif contract with linear rgbaf16 payload for Rec.2020 HLG input', async () => {
@@ -276,14 +228,7 @@ describe('heif-hdr-processing.js', () => {
     file.arrayBuffer = vi.fn(async () => source.buffer.slice(0));
 
     const hlgCode = 32768;
-    decodeMock.mockReturnValueOnce([
-      {
-        get_width: () => 1,
-        get_height: () => 1,
-        handle: { id: 1 },
-      },
-    ]);
-    decodeMock.mockReturnValueOnce(
+    decodeMock.mockResolvedValueOnce(
       makeInterleaved16BitRgba(1, 1, [[hlgCode, hlgCode, hlgCode, 65535]]),
     );
 
@@ -305,14 +250,7 @@ describe('heif-hdr-processing.js', () => {
     file.arrayBuffer = vi.fn(async () => source.buffer.slice(0));
 
     const pqCode10Bit = 512;
-    decodeMock.mockReturnValueOnce([
-      {
-        get_width: () => 1,
-        get_height: () => 1,
-        handle: { id: 1 },
-      },
-    ]);
-    decodeMock.mockReturnValueOnce(
+    decodeMock.mockResolvedValueOnce(
       makeInterleaved16BitRgba(
         1,
         1,
@@ -340,14 +278,7 @@ describe('heif-hdr-processing.js', () => {
     file.arrayBuffer = vi.fn(async () => source.buffer.slice(0));
 
     const hlgCode10Bit = 700;
-    decodeMock.mockReturnValueOnce([
-      {
-        get_width: () => 1,
-        get_height: () => 1,
-        handle: { id: 1 },
-      },
-    ]);
-    decodeMock.mockReturnValueOnce(
+    decodeMock.mockResolvedValueOnce(
       makeInterleaved16BitRgba(
         1,
         1,
@@ -375,14 +306,7 @@ describe('heif-hdr-processing.js', () => {
     file.arrayBuffer = vi.fn(async () => source.buffer.slice(0));
     extractExifApp1PayloadFromInputMock.mockReturnValue(makeExifPayloadWithOrientation(6));
 
-    decodeMock.mockReturnValueOnce([
-      {
-        get_width: () => 2,
-        get_height: () => 1,
-        handle: { id: 1 },
-      },
-    ]);
-    decodeMock.mockReturnValueOnce(
+    decodeMock.mockResolvedValueOnce(
       makeInterleaved16BitRgba(2, 1, [
         [1000, 0, 0, 65535],
         [2000, 0, 0, 65535],
@@ -407,14 +331,7 @@ describe('heif-hdr-processing.js', () => {
     file.arrayBuffer = vi.fn(async () => source.buffer.slice(0));
     extractExifApp1PayloadFromInputMock.mockReturnValue(makeExifPayloadWithOrientation(2));
 
-    decodeMock.mockReturnValueOnce([
-      {
-        get_width: () => 2,
-        get_height: () => 1,
-        handle: { id: 1 },
-      },
-    ]);
-    decodeMock.mockReturnValueOnce(
+    decodeMock.mockResolvedValueOnce(
       makeInterleaved16BitRgba(2, 1, [
         [1000, 0, 0, 65535],
         [2000, 0, 0, 65535],
@@ -435,14 +352,7 @@ describe('heif-hdr-processing.js', () => {
     file.arrayBuffer = vi.fn(async () => source.buffer.slice(0));
     extractExifApp1PayloadFromInputMock.mockReturnValue(makeExifPayloadWithOrientation(6));
 
-    decodeMock.mockReturnValueOnce([
-      {
-        get_width: () => 1,
-        get_height: () => 2,
-        handle: { id: 1 },
-      },
-    ]);
-    decodeMock.mockReturnValueOnce(
+    decodeMock.mockResolvedValueOnce(
       makeInterleaved16BitRgba(1, 2, [
         [1000, 0, 0, 65535],
         [2000, 0, 0, 65535],
@@ -465,14 +375,7 @@ describe('heif-hdr-processing.js', () => {
     file.arrayBuffer = vi.fn(async () => source.buffer.slice(0));
     extractExifApp1PayloadFromInputMock.mockReturnValue(makeExifPayloadWithOrientation(8));
 
-    decodeMock.mockReturnValueOnce([
-      {
-        get_width: () => 1,
-        get_height: () => 2,
-        handle: { id: 1 },
-      },
-    ]);
-    decodeMock.mockReturnValueOnce(
+    decodeMock.mockResolvedValueOnce(
       makeInterleaved16BitRgba(1, 2, [
         [1000, 0, 0, 65535],
         [2000, 0, 0, 65535],
@@ -495,14 +398,7 @@ describe('heif-hdr-processing.js', () => {
     file.arrayBuffer = vi.fn(async () => source.buffer.slice(0));
     extractExifApp1PayloadFromInputMock.mockReturnValue(makeExifPayloadWithOrientation(2));
 
-    decodeMock.mockReturnValueOnce([
-      {
-        get_width: () => 2,
-        get_height: () => 1,
-        handle: { id: 1 },
-      },
-    ]);
-    decodeMock.mockReturnValueOnce(
+    decodeMock.mockResolvedValueOnce(
       makeInterleaved16BitRgba(2, 1, [
         [2000, 0, 0, 65535],
         [1000, 0, 0, 65535],
@@ -574,10 +470,7 @@ describe('heif-hdr-processing.js', () => {
       file.arrayBuffer = vi.fn(async () => source.buffer.slice(0));
 
       const lowPqCode = 8192;
-      decodeMock.mockReturnValueOnce([
-        { get_width: () => 1, get_height: () => 1, handle: { id: 1 } },
-      ]);
-      decodeMock.mockReturnValueOnce(
+      decodeMock.mockResolvedValueOnce(
         makeInterleaved16BitRgba(1, 1, [[lowPqCode, lowPqCode, lowPqCode, 65535]]),
       );
 
@@ -599,10 +492,7 @@ describe('heif-hdr-processing.js', () => {
       const file = new File([source], 'bright_hdr.HIF', { type: 'image/heif' });
       file.arrayBuffer = vi.fn(async () => source.buffer.slice(0));
 
-      decodeMock.mockReturnValueOnce([
-        { get_width: () => 1, get_height: () => 1, handle: { id: 1 } },
-      ]);
-      decodeMock.mockReturnValueOnce(
+      decodeMock.mockResolvedValueOnce(
         makeInterleaved16BitRgba(1, 1, [[16384, 16384, 16384, 65535]]),
       );
 
@@ -620,10 +510,7 @@ describe('heif-hdr-processing.js', () => {
       const file = new File([source], 'black_hdr.HIF', { type: 'image/heif' });
       file.arrayBuffer = vi.fn(async () => source.buffer.slice(0));
 
-      decodeMock.mockReturnValueOnce([
-        { get_width: () => 1, get_height: () => 1, handle: { id: 1 } },
-      ]);
-      decodeMock.mockReturnValueOnce(
+      decodeMock.mockResolvedValueOnce(
         makeInterleaved16BitRgba(1, 1, [[0, 0, 0, 65535]]),
       );
 
@@ -641,10 +528,7 @@ describe('heif-hdr-processing.js', () => {
       file.arrayBuffer = vi.fn(async () => source.buffer.slice(0));
 
       const pqCode = 32768;
-      decodeMock.mockReturnValueOnce([
-        { get_width: () => 1, get_height: () => 1, handle: { id: 1 } },
-      ]);
-      decodeMock.mockReturnValueOnce(
+      decodeMock.mockResolvedValueOnce(
         makeInterleaved16BitRgba(1, 1, [[pqCode, pqCode, pqCode, 65535]]),
       );
 
@@ -661,10 +545,7 @@ describe('heif-hdr-processing.js', () => {
       file.arrayBuffer = vi.fn(async () => source.buffer.slice(0));
 
       const dimCode10Bit = 256;
-      decodeMock.mockReturnValueOnce([
-        { get_width: () => 1, get_height: () => 1, handle: { id: 1 } },
-      ]);
-      decodeMock.mockReturnValueOnce(
+      decodeMock.mockResolvedValueOnce(
         makeInterleaved16BitRgba(1, 1, [[dimCode10Bit, dimCode10Bit, dimCode10Bit, 1023]], { bitsPerPixel: 10 }),
       );
 
@@ -689,10 +570,7 @@ describe('heif-hdr-processing.js', () => {
       const file = new File([source], 'normalize_probe.HIF', { type: 'image/heif' });
       file.arrayBuffer = vi.fn(async () => source.buffer.slice(0));
 
-      decodeMock.mockReturnValueOnce([
-        { get_width: () => 1, get_height: () => 1, handle: { id: 1 } },
-      ]);
-      decodeMock.mockReturnValueOnce(
+      decodeMock.mockResolvedValueOnce(
         makeInterleaved16BitRgba(1, 1, [[8192, 8192, 8192, 65535]]),
       );
 
@@ -717,10 +595,7 @@ describe('heif-hdr-processing.js', () => {
       const file = new File([source], 'normalize_skip.HIF', { type: 'image/heif' });
       file.arrayBuffer = vi.fn(async () => source.buffer.slice(0));
 
-      decodeMock.mockReturnValueOnce([
-        { get_width: () => 1, get_height: () => 1, handle: { id: 1 } },
-      ]);
-      decodeMock.mockReturnValueOnce(
+      decodeMock.mockResolvedValueOnce(
         makeInterleaved16BitRgba(1, 1, [[0, 0, 0, 65535]]),
       );
 

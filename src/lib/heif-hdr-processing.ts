@@ -1,12 +1,7 @@
 import { withMakeBetterJpegs } from './makebetterjpegs-runtime.ts';
-import libheifFactory from './libheif-browser.js';
+import { decodeHeifPrimaryRgba16, type DecodedRgba16Image } from './heif-decode.ts';
 import { extractExifApp1PayloadFromInput } from './input-exif.js';
 import { extractExifOrientation } from './exif-utils.js';
-import {
-    fetchRuntimeAssetBuffer,
-    resolveRuntimeAssetUrl,
-} from './runtime-assets.ts';
-import { LIBHEIF_WASM_BINARY_ASSET } from './runtime-asset-definitions.ts';
 import { getProcessingProfile } from './capabilities.ts';
 import { recordProcessingMemoryDiagnostics } from './diagnostics-events.ts';
 import { HDR_INTENT_MAX_LONG_EDGE } from './constants.ts';
@@ -29,58 +24,6 @@ interface ContainerTransformInfo {
     hasRotation: boolean;
     rotationQuarterTurns: number;
     hasMirror: boolean;
-}
-
-interface HeifInterleavedChannel {
-    id: number;
-    data: Uint8Array;
-    width?: number;
-    height?: number;
-    stride?: number;
-    bits_per_pixel?: number | string;
-}
-
-interface HeifDecodeResult {
-    code?: number;
-    channels?: HeifInterleavedChannel[];
-    image?: unknown;
-}
-
-interface HeifPrimaryImage {
-    handle: unknown;
-    get_width(): number;
-    get_height(): number;
-    free?(): void;
-}
-
-interface HeifDecoderInstance {
-    decode(buffer: ArrayBuffer): HeifPrimaryImage[];
-    decoder?: unknown;
-}
-
-interface HeifDecoderConstructor {
-    new (): HeifDecoderInstance;
-}
-
-interface LibHeifModule {
-    HeifDecoder: HeifDecoderConstructor;
-    heif_js_decode_image2(
-        handle: unknown,
-        colorspace: number,
-        chroma: number,
-    ): HeifDecodeResult;
-    heif_colorspace: {
-        heif_colorspace_RGB: number;
-    };
-    heif_chroma: {
-        heif_chroma_interleaved_RRGGBBAA_LE: number;
-    };
-    heif_channel: {
-        heif_channel_interleaved: number;
-    };
-    heif_image_release?(image: unknown): void;
-    heif_image_handle_release?(handle: unknown): void;
-    heif_context_free?(context: unknown): void;
 }
 
 type HdrIntentTransfer = Extract<HdrIntentPayload['ct'], 'pq' | 'hlg'>;
@@ -339,8 +282,7 @@ function encodeLinearToHdrChannel(linear: number, transfer: number, codeMax: num
     return Math.max(0, Math.min(codeMax, Math.round(normalized * codeMax)));
 }
 
-function resolveChannelCodeMax(interleavedChannel: HeifInterleavedChannel): number {
-    const bitsPerPixel = Number(interleavedChannel?.bits_per_pixel);
+function resolveChannelCodeMax(bitsPerPixel: number): number {
     if (Number.isInteger(bitsPerPixel) && bitsPerPixel > 0 && bitsPerPixel <= 16) {
         return (2 ** bitsPerPixel) - 1;
     }
@@ -431,17 +373,6 @@ function getHdrIntentTransfer(nclx: HdrNclxInfo): HdrIntentTransfer {
     return nclx.transfer === HEIF_TRANSFER_PQ ? 'pq' : 'hlg';
 }
 
-// A fresh instance per decode: a cached one would keep its grown heap (hundreds of
-// MB for large HDR inputs) for the thread's lifetime and starve later codecs.
-async function initLibHeif(): Promise<LibHeifModule> {
-    const wasmUrl = resolveRuntimeAssetUrl(LIBHEIF_WASM_BINARY_ASSET);
-    const { asset: wasmBinary } = await fetchRuntimeAssetBuffer(LIBHEIF_WASM_BINARY_ASSET);
-    return await libheifFactory({
-        wasmBinary,
-        locateFile: (path) => (path.endsWith('.wasm') ? wasmUrl : path),
-    }) as LibHeifModule;
-}
-
 export type PeakNormalizationOutcome =
     | {
         kind: 'applied';
@@ -463,62 +394,48 @@ export interface DecodePrimaryToHdrIntentResult {
     peakNormalization: PeakNormalizationOutcome | null;
 }
 
-async function decodePrimaryToHdrIntent(
-    heif: LibHeifModule,
-    primaryImage: HeifPrimaryImage,
+async function decodePrimaryRgba16(
+    buffer: Uint8Array,
     nclx: HdrNclxInfo,
-    orientation: number,
-    options: { memoryTier?: HdrIntentMemoryTier; targetPeakLinear?: number; filename?: string } = {},
-): Promise<DecodePrimaryToHdrIntentResult> {
-    let width = primaryImage.get_width();
-    let height = primaryImage.get_height();
-    emitHeifProbe('heif-pre-decode-image2');
-    const decoded = heif.heif_js_decode_image2(
-        primaryImage.handle,
-        heif.heif_colorspace.heif_colorspace_RGB,
-        heif.heif_chroma.heif_chroma_interleaved_RRGGBBAA_LE
-    );
-    emitHeifProbe('heif-post-decode-image2');
-    if (!decoded || decoded.code) {
-        const code = decoded && typeof decoded.code === 'number' ? decoded.code : null;
-        const firstChannel = decoded?.channels?.[0];
-        const bppRaw = firstChannel ? Number(firstChannel.bits_per_pixel) : NaN;
-        const bitsPerPixel = Number.isFinite(bppRaw) ? bppRaw : null;
-        const filename = typeof options.filename === 'string' ? options.filename : null;
+    filename: string | null,
+): Promise<DecodedRgba16Image> {
+    emitHeifProbe('heif-pre-decode-rgba16');
+    try {
+        return await decodeHeifPrimaryRgba16(buffer);
+    } catch (error) {
+        const failure = {
+            code: null,
+            bitsPerPixel: null,
+            primaries: nclx.primaries,
+            transfer: nclx.transfer,
+            width: null,
+            height: null,
+            filename,
+        };
         recordProcessingMemoryDiagnostics(globalThis as typeof globalThis, {
             type: 'hdr-intent-decode-failed',
             source: 'heif',
-            code,
-            bitsPerPixel,
-            primaries: nclx.primaries,
-            transfer: nclx.transfer,
-            width,
-            height,
-            filename,
+            ...failure,
         });
-        console.error('[HEIF HDR] primary image decode failed', {
-            code,
-            bitsPerPixel,
-            primaries: nclx.primaries,
-            transfer: nclx.transfer,
-            width,
-            height,
-            filename,
-        });
+        console.error('[HEIF HDR] primary image decode failed', { ...failure, message: String(error) });
         throw new Error(
-            `HEIF HDR primary image decode failed (code=${code ?? 'unknown'}, bpp=${bitsPerPixel ?? 'unknown'}, primaries=${nclx.primaries}, transfer=${nclx.transfer}, ${width}x${height})`,
+            `HEIF HDR primary image decode failed (primaries=${nclx.primaries}, transfer=${nclx.transfer}): ${String(error)}`,
         );
+    } finally {
+        emitHeifProbe('heif-post-decode-rgba16');
     }
+}
 
-    const interleavedChannel = decoded.channels?.find((channel: HeifInterleavedChannel) => channel.id === heif.heif_channel.heif_channel_interleaved)
-        || decoded.channels?.[0];
-    if (!interleavedChannel?.data) {
-        throw new Error('HEIF HDR primary image did not expose interleaved 16-bit pixels');
-    }
-    emitHeifProbe('heif-interleaved-channel-found');
-
-    let effectiveSrcBytes: Uint8Array = interleavedChannel.data;
-    let effectiveSrcStride = interleavedChannel.stride || (width * 8);
+async function decodePrimaryToHdrIntent(
+    decoded: DecodedRgba16Image,
+    nclx: HdrNclxInfo,
+    orientation: number,
+    options: { memoryTier?: HdrIntentMemoryTier; targetPeakLinear?: number } = {},
+): Promise<DecodePrimaryToHdrIntentResult> {
+    let width = decoded.width;
+    let height = decoded.height;
+    let effectiveSrcBytes: Uint8Array = decoded.data;
+    let effectiveSrcStride = decoded.strideBytes;
     const longEdgeCap = HDR_INTENT_MAX_LONG_EDGE;
     const constrained = constrainHdrIntentDimensions(width, height, longEdgeCap);
     if (constrained.changed) {
@@ -552,8 +469,8 @@ async function decodePrimaryToHdrIntent(
         effectiveSrcBytes.byteLength
     );
     const strideBytes = effectiveSrcStride;
-    const channelCodeMax = resolveChannelCodeMax(interleavedChannel);
-    const bitsPerPixel = Number(interleavedChannel.bits_per_pixel);
+    const bitsPerPixel = decoded.bitsPerPixel;
+    const channelCodeMax = resolveChannelCodeMax(bitsPerPixel);
     const formatResolution = resolveHdrIntentFormat({
         bitsPerPixel,
         memoryTier: options.memoryTier ?? 'mid',
@@ -637,11 +554,6 @@ async function decodePrimaryToHdrIntent(
         }
         emitHeifProbe('heif-post-pack1010102-loop');
 
-        if (decoded.image && typeof heif.heif_image_release === 'function') {
-            heif.heif_image_release(decoded.image);
-        }
-        emitHeifProbe('heif-post-image-release-1010102');
-
         return {
             image: {
                 data: packedBytes,
@@ -690,11 +602,6 @@ async function decodePrimaryToHdrIntent(
     }
     emitHeifProbe('heif-post-halffloat-loop');
 
-    if (decoded.image && typeof heif.heif_image_release === 'function') {
-        heif.heif_image_release(decoded.image);
-    }
-    emitHeifProbe('heif-post-image-release-halffloat');
-
     return {
         image: {
             data: halfFloatBytes,
@@ -715,8 +622,6 @@ export async function processHeifHdr(
     options: { targetPeakLinear?: number } = {},
 ): Promise<HdrIntentHeifResult> {
     emitHeifProbe('heif-start');
-    const heif = await initLibHeif();
-    emitHeifProbe('heif-module-ready');
     const buffer = new Uint8Array(await file.arrayBuffer());
     emitHeifProbe('heif-file-read');
     const supportedNclx = findNclxColorInfo(buffer);
@@ -735,126 +640,69 @@ export async function processHeifHdr(
         : exifOrientation;
     emitHeifProbe('heif-container-parsed');
 
-    const decoder = new heif.HeifDecoder();
-    emitHeifProbe('heif-decoder-created');
-    const images = decoder.decode(buffer.buffer);
-    emitHeifProbe('heif-container-decoded');
-    if (!images || images.length === 0) {
-        throw new Error('No images found in HEIF file');
-    }
-
-    try {
-        const primary = images[0];
-        const memoryTier = getProcessingProfile().memoryTier;
-        emitHeifProbe('heif-pre-decode-primary');
-        const decodeResult = await decodePrimaryToHdrIntent(heif, primary, supportedNclx, orientation, {
+    const memoryTier = getProcessingProfile().memoryTier;
+    const decoded = await decodePrimaryRgba16(buffer, supportedNclx, file.name || null);
+    emitHeifProbe('heif-pre-decode-primary');
+    const decodeResult = await decodePrimaryToHdrIntent(decoded, supportedNclx, orientation, {
+        memoryTier,
+        targetPeakLinear: options.targetPeakLinear,
+    });
+    emitHeifProbe('heif-post-decode-primary');
+    const hdrIntentImage = decodeResult.image;
+    if (decodeResult.formatResolution.downgraded) {
+        recordProcessingMemoryDiagnostics(globalThis as typeof globalThis, {
+            type: 'hdr-intent-format-downgraded',
+            fromFormat: 'rgbaf16',
+            toFormat: decodeResult.formatResolution.format,
+            reason: decodeResult.formatResolution.reason,
             memoryTier,
-            targetPeakLinear: options.targetPeakLinear,
-            filename: file.name || undefined,
+            bitsPerPixel: decodeResult.bitsPerPixel,
         });
-        emitHeifProbe('heif-post-decode-primary');
-        const hdrIntentImage = decodeResult.image;
-        if (decodeResult.formatResolution.downgraded) {
+    }
+    if (decodeResult.peakNormalization) {
+        const outcome = decodeResult.peakNormalization;
+        if (outcome.kind === 'applied') {
             recordProcessingMemoryDiagnostics(globalThis as typeof globalThis, {
-                type: 'hdr-intent-format-downgraded',
-                fromFormat: 'rgbaf16',
-                toFormat: decodeResult.formatResolution.format,
-                reason: decodeResult.formatResolution.reason,
-                memoryTier,
-                bitsPerPixel: decodeResult.bitsPerPixel,
+                type: 'hdr-intent-peak-normalized',
+                observedPeak: outcome.observedPeak,
+                targetPeak: outcome.targetPeak,
+                scale: outcome.scale,
+                stops: Math.log2(outcome.targetPeak),
+                format: outcome.format,
+            });
+        } else {
+            recordProcessingMemoryDiagnostics(globalThis as typeof globalThis, {
+                type: 'hdr-intent-peak-normalize-skipped',
+                reason: outcome.reason,
+                format: outcome.format,
             });
         }
-        if (decodeResult.peakNormalization) {
-            const outcome = decodeResult.peakNormalization;
-            if (outcome.kind === 'applied') {
-                recordProcessingMemoryDiagnostics(globalThis as typeof globalThis, {
-                    type: 'hdr-intent-peak-normalized',
-                    observedPeak: outcome.observedPeak,
-                    targetPeak: outcome.targetPeak,
-                    scale: outcome.scale,
-                    stops: Math.log2(outcome.targetPeak),
-                    format: outcome.format,
-                });
-            } else {
-                recordProcessingMemoryDiagnostics(globalThis as typeof globalThis, {
-                    type: 'hdr-intent-peak-normalize-skipped',
-                    reason: outcome.reason,
-                    format: outcome.format,
-                });
-            }
+    }
+    const hdrIntent: HdrIntentPayload = hdrIntentImage.format === 'rgba1010102'
+        ? {
+            data: hdrIntentImage.data,
+            width: hdrIntentImage.width,
+            height: hdrIntentImage.height,
+            strideBytes: hdrIntentImage.strideBytes,
+            format: 'rgba1010102',
+            cg: 'bt2100',
+            ct: hdrIntentImage.ct as 'pq' | 'hlg',
+            range: supportedNclx.fullRange ? 'full' : 'limited',
         }
-        const hdrIntent: HdrIntentPayload = hdrIntentImage.format === 'rgba1010102'
-            ? {
-                data: hdrIntentImage.data,
-                width: hdrIntentImage.width,
-                height: hdrIntentImage.height,
-                strideBytes: hdrIntentImage.strideBytes,
-                format: 'rgba1010102',
-                cg: 'bt2100',
-                ct: hdrIntentImage.ct as 'pq' | 'hlg',
-                range: supportedNclx.fullRange ? 'full' : 'limited',
-            }
-            : {
-                data: hdrIntentImage.data,
-                width: hdrIntentImage.width,
-                height: hdrIntentImage.height,
-                strideBytes: hdrIntentImage.strideBytes,
-                format: 'rgbaf16',
-                cg: 'bt2100',
-                ct: 'linear',
-                range: supportedNclx.fullRange ? 'full' : 'limited',
-            };
-
-        return {
-            kind: 'hdr-intent-heif',
-            hdrIntent,
-            sourceExifBytes,
+        : {
+            data: hdrIntentImage.data,
+            width: hdrIntentImage.width,
+            height: hdrIntentImage.height,
+            strideBytes: hdrIntentImage.strideBytes,
+            format: 'rgbaf16',
+            cg: 'bt2100',
+            ct: 'linear',
+            range: supportedNclx.fullRange ? 'full' : 'limited',
         };
-    } finally {
-        releaseHeifHandles(heif, decoder, images);
-    }
-}
 
-function releaseHeifHandles(
-    heif: LibHeifModule,
-    decoder: HeifDecoderInstance,
-    images: HeifPrimaryImage[],
-): void {
-    let releasedHandles = 0;
-    for (const img of images) {
-        try {
-            if (typeof img.free === 'function') {
-                img.free();
-                releasedHandles++;
-            } else if (img.handle && typeof heif.heif_image_handle_release === 'function') {
-                heif.heif_image_handle_release(img.handle);
-                (img as { handle: unknown }).handle = null;
-                releasedHandles++;
-            }
-        } catch {
-            // Teardown must never throw.
-        }
-    }
-    let contextFreed = false;
-    try {
-        const ctx = decoder.decoder;
-        if (ctx && typeof heif.heif_context_free === 'function') {
-            heif.heif_context_free(ctx);
-            decoder.decoder = null;
-            contextFreed = true;
-        }
-    } catch {
-        // Teardown must never throw.
-    }
-    try {
-        recordProcessingMemoryDiagnostics(globalThis as typeof globalThis, {
-            type: 'heif-handles-released',
-            trigger: 'post-process-heif-hdr',
-            releasedHandles,
-            contextFreed,
-        });
-    } catch {
-        // Diagnostics must not block teardown (test runtimes lack localStorage).
-    }
-    emitHeifProbe('heif-handles-released');
+    return {
+        kind: 'hdr-intent-heif',
+        hdrIntent,
+        sourceExifBytes,
+    };
 }
