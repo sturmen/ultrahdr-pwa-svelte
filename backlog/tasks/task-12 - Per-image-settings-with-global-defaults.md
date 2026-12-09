@@ -1,7 +1,7 @@
 ---
-id: DRAFT-1
+id: TASK-12
 title: Per-image settings with global defaults
-status: Draft
+status: To Do
 assignee: []
 created_date: '2026-12-09T13:20:32Z'
 labels:
