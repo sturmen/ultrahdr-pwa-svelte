@@ -8,6 +8,7 @@ import {
 } from './gmnet-session.ts';
 import { GMNetCheckpointStore } from './gmnet-checkpoint-store.js';
 import { IMAGE_MAX_LONG_EDGE } from './constants.ts';
+import { gainMapDimensions } from './gain-map-scale.ts';
 import { DEFAULT_MAX_CONTENT_BOOST } from './max-content-boost.js';
 import type { GainMapMetadata } from './gain-map-metadata.js';
 
@@ -694,7 +695,8 @@ export class GmnetGainMapGenerator {
             ...sessionRunOptions,
           });
         }
-        const expectedLength = sourceImageData.width * sourceImageData.height * 4;
+        const outputSize = gainMapDimensions(sourceImageData.width, sourceImageData.height);
+        const expectedLength = outputSize.width * outputSize.height * 4;
         if (!(gainMapRgba instanceof Uint8ClampedArray)) {
           throw new Error('GMNet output must be Uint8ClampedArray RGBA pixels.');
         }
@@ -882,16 +884,19 @@ export class GmnetGainMapGenerator {
         );
       }
 
+      const gainMapSize = gainMapDimensions(imageData.width, imageData.height);
       onStageProgress?.(
         100,
         'AI Inference Complete',
         {
           gmnetExecutionProvider: resolveCurrentExecutionProvider(runtimeExecutionProvider, session),
+          gainMapWidth: gainMapSize.width,
+          gainMapHeight: gainMapSize.height,
         },
       );
 
       return {
-        gainMapImageData: new ImageData(new Uint8ClampedArray(gainMapRgba), imageData.width, imageData.height),
+        gainMapImageData: new ImageData(new Uint8ClampedArray(gainMapRgba), gainMapSize.width, gainMapSize.height),
         metadata: this.buildMetadata(normalizeMaxContentBoost(options.maxContentBoost)),
       };
     } finally {

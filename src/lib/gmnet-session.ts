@@ -11,10 +11,13 @@ import {
 } from './runtime-detection.ts';
 import { resizeRasterImage } from './raster-image.ts';
 import { ORT_RUNTIME_PROBE_MODEL } from './ort-runtime-probe-model.ts';
+import { releaseTiledSourceImageIfComplete } from './gmnet-tile-memory.ts';
 import {
-    createTiledInferenceBuffers,
-    releaseTiledSourceImageIfComplete,
-} from './gmnet-tile-memory.ts';
+    accumulateTileIntoGainMap,
+    createGainMapAccumulator,
+    readGainMapValue,
+    type GainMapSampleAxis,
+} from './gain-map-resample.ts';
 import { getProcessingProfile } from './capabilities.ts';
 
 export const REQUIRED_GMNET_EXECUTION_PROVIDER = 'webgpu';
@@ -163,6 +166,10 @@ export type GmnetTiledContext = {
     tileCompleted: Uint8Array | null;
     completedTileCount: number;
     pendingTileCount: number;
+    /** Quarter-size gain map (`gainMapDimensions`); the accumulators hold one value per sample. */
+    gainMapWidth: number;
+    gainMapHeight: number;
+    gainMapSampleAxes: { x: GainMapSampleAxis; y: GainMapSampleAxis } | null;
     accumIngm: Float32Array | null;
     weightAccumIngm: Float32Array | null;
     global: GmnetGlobalContext | null;
@@ -1722,7 +1729,7 @@ export class GMNetInferenceSession {
             memoryTier: resolvedMemoryTier,
         });
         const tiles = this.createTilePlan(sourceWidth, sourceHeight, tileConfig);
-        const buffers = createTiledInferenceBuffers(sourceWidth * sourceHeight);
+        const gainMap = createGainMapAccumulator(sourceWidth, sourceHeight);
         return {
             provider,
             sourceWidth,
@@ -1734,8 +1741,11 @@ export class GMNetInferenceSession {
             tileCompleted: new Uint8Array(tiles.length),
             completedTileCount: 0,
             pendingTileCount: tiles.length,
-            accumIngm: buffers.accumIngm,
-            weightAccumIngm: buffers.weightAccumIngm,
+            gainMapWidth: gainMap.width,
+            gainMapHeight: gainMap.height,
+            gainMapSampleAxes: { x: gainMap.xAxis, y: gainMap.yAxis },
+            accumIngm: gainMap.values,
+            weightAccumIngm: gainMap.weights,
             global: {
                 wker,
                 wchn,
@@ -1805,27 +1815,26 @@ export class GMNetInferenceSession {
                 );
             }
 
-            const outputData = outputTensor.data;
-            const sourceWidth = context.sourceWidth;
-            const weightAccum = context.weightAccumIngm;
-            for (let coreY = 0; coreY < tile.coreHeight; coreY += 1) {
-                const sampleY = tile.coreOffsetY + coreY;
-                const weightY = tile.weightY[coreY];
-                const outputRowOffset = sampleY * tile.inputWidth;
-                const targetY = tile.coreY + coreY;
-                const targetRowOffset = targetY * sourceWidth;
-                for (let coreX = 0; coreX < tile.coreWidth; coreX += 1) {
-                    const sampleX = tile.coreOffsetX + coreX;
-                    const value = Number(outputData[outputRowOffset + sampleX]);
-                    const targetX = tile.coreX + coreX;
-                    const targetIndex = targetRowOffset + targetX;
-                    const weight = tile.weightX[coreX] * weightY;
-                    context.accumIngm![targetIndex] += value * weight;
-                    if (weightAccum) {
-                        weightAccum[targetIndex] += weight;
-                    }
-                }
-            }
+            accumulateTileIntoGainMap({
+                width: context.gainMapWidth,
+                height: context.gainMapHeight,
+                xAxis: context.gainMapSampleAxes!.x,
+                yAxis: context.gainMapSampleAxes!.y,
+                values: context.accumIngm!,
+                weights: context.weightAccumIngm!,
+            }, {
+                values: outputTensor.data as ArrayLike<number>,
+                width: tile.inputWidth,
+                height: tile.inputHeight,
+                originX: tile.coreX - tile.coreOffsetX,
+                originY: tile.coreY - tile.coreOffsetY,
+                coreX: tile.coreX,
+                coreY: tile.coreY,
+                coreWidth: tile.coreWidth,
+                coreHeight: tile.coreHeight,
+                weightX: tile.weightX,
+                weightY: tile.weightY,
+            });
         } finally {
             safeDisposeTensor(localTensor);
             safeDisposeTensor(outputTensor);
@@ -1892,6 +1901,7 @@ export class GMNetInferenceSession {
         context.sourceImageData = null;
         context.tiles = [];
         context.tileCompleted = null;
+        context.gainMapSampleAxes = null;
         context.accumIngm = null;
         context.weightAccumIngm = null;
         context.completedTileCount = 0;
@@ -1904,15 +1914,12 @@ export class GMNetInferenceSession {
         }
         const shouldDestroyContext = options?.destroyContext !== false;
         try {
-            const pixelCount = context.sourceWidth * context.sourceHeight;
+            const pixelCount = context.gainMapWidth * context.gainMapHeight;
             const output = new Uint8ClampedArray(pixelCount * 4);
-            const weightAccumulator = context.weightAccumIngm;
+            const accumulator = { values: context.accumIngm, weights: context.weightAccumIngm };
             const qmaxScalar = Number(context?.global?.qmaxScalar) || 1;
             for (let pixelIndex = 0; pixelIndex < pixelCount; pixelIndex += 1) {
-                const weight = weightAccumulator[pixelIndex];
-                const normalizedIng = weight > 0
-                    ? context.accumIngm![pixelIndex] / weight
-                    : 0;
+                const normalizedIng = readGainMapValue(accumulator, pixelIndex);
                 const igm = Math.max(0, Math.min(1, normalizedIng * qmaxScalar));
                 const encoded = Math.floor(igm * 255);
                 const outputOffset = pixelIndex * 4;

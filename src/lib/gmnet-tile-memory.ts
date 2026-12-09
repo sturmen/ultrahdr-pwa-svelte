@@ -1,18 +1,6 @@
 import { recordProcessingMemoryDiagnostics } from './diagnostics-events.ts';
 import type { GmnetTiledContext } from './gmnet-session.ts';
 
-export type TiledInferenceBuffers = {
-  accumIngm: Float32Array;
-  weightAccumIngm: Float32Array;
-};
-
-export function createTiledInferenceBuffers(pixelCount: number): TiledInferenceBuffers {
-  return {
-    accumIngm: new Float32Array(pixelCount),
-    weightAccumIngm: new Float32Array(pixelCount),
-  };
-}
-
 export function releaseTiledSourceImageIfComplete(
   context: GmnetTiledContext,
   runtime: typeof globalThis = globalThis,

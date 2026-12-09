@@ -133,18 +133,3 @@ describe('releaseTiledSourceImageIfComplete', () => {
   });
 });
 
-describe('accumulator reuse in tiled finalize', () => {
-  beforeEach(() => {
-    vi.resetModules();
-  });
-
-  it('prepareTiledInference allocates weightAccumIngm alongside accumIngm of the same length', async () => {
-    const { createTiledInferenceBuffers } = await import('../gmnet-tile-memory.ts');
-    const pixelCount = 100 * 50;
-    const buffers = createTiledInferenceBuffers(pixelCount);
-    expect(buffers.accumIngm).toBeInstanceOf(Float32Array);
-    expect(buffers.weightAccumIngm).toBeInstanceOf(Float32Array);
-    expect(buffers.accumIngm.length).toBe(pixelCount);
-    expect(buffers.weightAccumIngm.length).toBe(pixelCount);
-  });
-});

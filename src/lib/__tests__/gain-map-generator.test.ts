@@ -3,7 +3,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 
-function createTestImageData(width = 4, height = 4) {
+function createTestImageData(width = 16, height = 16) {
   const data = new Uint8ClampedArray(width * height * 4);
   for (let i = 0; i < data.length; i += 4) {
     data[i] = 120;
@@ -135,7 +135,7 @@ describe('GmnetGainMapGenerator (split/tile primary, probe-free)', () => {
       runtime: createRuntime(),
     });
 
-    const result = await generator.generate(createTestImageData(4, 4), {});
+    const result = await generator.generate(createTestImageData(16, 16), {});
 
     expect(session.prepareTiledInference).toHaveBeenCalledTimes(1);
     expect(session.runTileStep).toHaveBeenCalledTimes(3);
@@ -144,6 +144,57 @@ describe('GmnetGainMapGenerator (split/tile primary, probe-free)', () => {
     expect(result.gainMapImageData).toBeInstanceOf(ImageData);
     expect(result.gainMapImageData.width).toBe(4);
     expect(result.gainMapImageData.height).toBe(4);
+  });
+
+  it('returns a gain map one quarter of the input size, rounded up, and reports its size', async () => {
+    const { GmnetGainMapGenerator } = await import('../gain-map-generator.ts');
+    const onStageProgress = vi.fn();
+    const session = {
+      prepareTiledInference: vi.fn(async () => ({ tiles: [{ tileIndex: 0 }] })),
+      runTileStep: vi.fn(async () => ({ tileIndex: 0, tileTotal: 1 })),
+      finalizeTiledInference: vi.fn(() => createNonFlatGainMapRgba(5, 3)),
+      run: vi.fn(),
+      on: vi.fn(),
+      off: vi.fn(),
+      activeExecutionProvider: 'webgpu',
+    };
+    const generator = new GmnetGainMapGenerator({
+      sessionFactory: () => session,
+      buildMetadata: () => ({ hdrCapacityMax: 2.3 }),
+      runtime: createRuntime(),
+    });
+
+    const result = await generator.generate(createTestImageData(18, 9), { onStageProgress });
+
+    expect(result.gainMapImageData.width).toBe(5);
+    expect(result.gainMapImageData.height).toBe(3);
+    expect(onStageProgress).toHaveBeenCalledWith(
+      100,
+      'AI Inference Complete',
+      expect.objectContaining({ gainMapWidth: 5, gainMapHeight: 3 }),
+    );
+  });
+
+  it('rejects session output at the full input size', async () => {
+    const { GmnetGainMapGenerator } = await import('../gain-map-generator.ts');
+    const session = {
+      prepareTiledInference: vi.fn(async () => ({ tiles: [{ tileIndex: 0 }] })),
+      runTileStep: vi.fn(async () => ({ tileIndex: 0, tileTotal: 1 })),
+      finalizeTiledInference: vi.fn(() => createNonFlatGainMapRgba(16, 16)),
+      run: vi.fn(),
+      on: vi.fn(),
+      off: vi.fn(),
+      activeExecutionProvider: 'webgpu',
+    };
+    const generator = new GmnetGainMapGenerator({
+      sessionFactory: () => session,
+      buildMetadata: () => ({ hdrCapacityMax: 2.3 }),
+      runtime: createRuntime(),
+    });
+
+    await expect(
+      generator.generate(createTestImageData(16, 16), { forceExecutionProviders: ['webgpu'] }),
+    ).rejects.toThrow(/GMNet output size mismatch: expected 64, received 1024/);
   });
 
   it('preserves session method binding when invoking tiled inference APIs', async () => {
@@ -183,7 +234,7 @@ describe('GmnetGainMapGenerator (split/tile primary, probe-free)', () => {
       runtime: createRuntime(),
     });
 
-    const result = await generator.generate(createTestImageData(4, 4), {});
+    const result = await generator.generate(createTestImageData(16, 16), {});
 
     expect(result.gainMapImageData).toBeInstanceOf(ImageData);
     expect(session.run).not.toHaveBeenCalled();
@@ -219,7 +270,7 @@ describe('GmnetGainMapGenerator (split/tile primary, probe-free)', () => {
       runtime: createRuntime(),
     });
 
-    const result = await generator.generate(createTestImageData(4, 4), {});
+    const result = await generator.generate(createTestImageData(16, 16), {});
 
     expect(result.gainMapImageData).toBeInstanceOf(ImageData);
     expect(session.run).toHaveBeenCalledTimes(3);
@@ -255,7 +306,7 @@ describe('GmnetGainMapGenerator (split/tile primary, probe-free)', () => {
       runtime: createRuntime(),
     });
 
-    const result = await generator.generate(createTestImageData(4, 4), {
+    const result = await generator.generate(createTestImageData(16, 16), {
       forceExecutionProviders: ['webgl'],
     });
 
@@ -290,7 +341,7 @@ describe('GmnetGainMapGenerator (split/tile primary, probe-free)', () => {
     });
 
     await expect(
-      generator.generate(createTestImageData(4, 4), { forceExecutionProviders: ['webgpu'] }),
+      generator.generate(createTestImageData(16, 16), { forceExecutionProviders: ['webgpu'] }),
     ).rejects.toThrow(/forced webgpu failed/i);
 
     expect(session.run).toHaveBeenCalledTimes(1);
@@ -321,7 +372,7 @@ describe('GmnetGainMapGenerator (split/tile primary, probe-free)', () => {
       runtime: createRuntime(),
     });
 
-    const result = await generator.generate(createTestImageData(4, 4), {});
+    const result = await generator.generate(createTestImageData(16, 16), {});
 
     expect(result.gainMapImageData).toBeInstanceOf(ImageData);
     expect(session.resolveGainMapCapability).not.toHaveBeenCalled();
@@ -352,7 +403,7 @@ describe('GmnetGainMapGenerator (split/tile primary, probe-free)', () => {
       runtime: createRuntime(),
     });
 
-    await generator.generate(createTestImageData(4, 4), { onStageProgress });
+    await generator.generate(createTestImageData(16, 16), { onStageProgress });
 
     const metadataPayloads = onStageProgress.mock.calls
       .map(([, , metadata]) => metadata)
@@ -400,7 +451,7 @@ describe('GmnetGainMapGenerator (split/tile primary, probe-free)', () => {
       runtime: createRuntime(),
     });
 
-    await generator.generate(createTestImageData(4, 4), {
+    await generator.generate(createTestImageData(16, 16), {
       gmnetCheckpointing: 'force',
       onStageProgress,
     });
@@ -464,7 +515,7 @@ describe('GmnetGainMapGenerator (split/tile primary, probe-free)', () => {
       runtime: createRuntime(),
     });
 
-    await generator.generate(createTestImageData(4, 4), {
+    await generator.generate(createTestImageData(16, 16), {
       gmnetCheckpointing: 'force',
       onStageProgress,
     });

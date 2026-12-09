@@ -854,12 +854,13 @@ test.describe('UltraHDR PWA E2E Tests', () => {
             expect(hasGainMapXMP(jpegData)).toBe(true);
         });
 
-        test('should preserve full gain-map resolution for processed SDR inputs', async ({ page, browserName }) => {
+        test('should encode generated SDR gain maps at one quarter of the base size, rounded up', async ({ page, browserName }) => {
             test.setTimeout(180_000);
             const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), `uhdr-gm-scale-${browserName}-`));
             try {
                 await page.goto('/');
-                await uploadFiles(page, [SDR_IMAGE]);
+                // 4093x2729: neither side is a multiple of 4.
+                await uploadFiles(page, [UNROTATED_SDR_FIXTURES[1]]);
                 await waitForProcessing(page);
 
                 const outputBuffer = await downloadFirstResult(page);
@@ -870,8 +871,10 @@ test.describe('UltraHDR PWA E2E Tests', () => {
                 const outputSdrBitmap = await loadBitmap(outputJpegPath);
                 const outputGainMapBitmap = await loadBitmap(outputGainMapPath);
 
-                expect(outputGainMapBitmap.width).toBe(outputSdrBitmap.width);
-                expect(outputGainMapBitmap.height).toBe(outputSdrBitmap.height);
+                expect(outputSdrBitmap.width).toBe(4093);
+                expect(outputSdrBitmap.height).toBe(2729);
+                expect(outputGainMapBitmap.width).toBe(Math.ceil(outputSdrBitmap.width / 4));
+                expect(outputGainMapBitmap.height).toBe(Math.ceil(outputSdrBitmap.height / 4));
 
                 const gainMapStats = computeGrayscaleStats(outputGainMapBitmap);
                 expect(gainMapStats.dynamicRange).toBeGreaterThanOrEqual(2);

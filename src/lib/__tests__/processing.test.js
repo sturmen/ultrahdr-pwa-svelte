@@ -40,7 +40,8 @@ vi.mock('../gmnet-session.ts', () => {
         listener({ loaded: 1, total: 1 });
       }
 
-      const pixelCount = imageData.width * imageData.height;
+      // GMNet sessions emit the quarter-size gain map.
+      const pixelCount = Math.ceil(imageData.width / 4) * Math.ceil(imageData.height / 4);
       const output = new Uint8ClampedArray(pixelCount * 4);
       for (let i = 0; i < pixelCount; i++) {
         const idx = i * 4;
@@ -62,7 +63,7 @@ vi.mock('../gmnet-session.ts', () => {
   };
 });
 
-function createImageData(width = 2, height = 2) {
+function createImageData(width = 8, height = 8) {
   return new ImageData(
     new Uint8ClampedArray(width * height * 4).fill(180),
     width,
