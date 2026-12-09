@@ -15,6 +15,15 @@ describe('makebetterjpegs local dependency', () => {
     expect(buildScript).toMatch(/ULTRAHDR_SRC_DIR/);
   });
 
+  it('builds the in-wasm HEIF decoder with the upstream size profile and toolchain', () => {
+    const buildScript = fs.readFileSync('scripts/build-makebetterjpegs.ts', 'utf8');
+    expect(buildScript).not.toMatch(/--no-default-features/);
+    expect(buildScript).toMatch(/\.vcpkg\/installed-wasm/);
+    expect(buildScript).toMatch(/'wasm-release'/);
+    expect(buildScript).toMatch(/--remove-name-section/);
+    expect(buildScript).toMatch(/'rust-toolchain\.toml'/);
+  });
+
   it('has real offline bundle artifacts with source provenance', () => {
     expect(fs.statSync(MAKEBETTERJPEGS_SCRIPT_ASSET.sourcePath).size).toBeGreaterThan(100);
     expect(fs.readFileSync(MAKEBETTERJPEGS_WASM_ASSET.sourcePath).subarray(0, 4)).toEqual(Buffer.from([0, 97, 115, 109]));
