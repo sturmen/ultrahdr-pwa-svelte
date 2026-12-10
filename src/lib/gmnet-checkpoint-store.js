@@ -52,6 +52,31 @@ function cloneArrayBuffer(arrayBuffer) {
   return arrayBuffer.slice(0);
 }
 
+function chunkFloats(values, chunkSizeFloats) {
+  const chunks = [];
+  for (let start = 0; start < values.length; start += chunkSizeFloats) {
+    const end = Math.min(values.length, start + chunkSizeFloats);
+    chunks.push(cloneArrayBuffer(values.slice(start, end).buffer));
+  }
+  return chunks;
+}
+
+function joinFloatChunks(chunks) {
+  const buffers = Array.isArray(chunks) ? chunks.map((chunk) => cloneArrayBuffer(chunk)) : [];
+  const totalFloats = buffers.reduce(
+    (sum, chunk) => sum + Math.floor(chunk.byteLength / Float32Array.BYTES_PER_ELEMENT),
+    0,
+  );
+  const joined = new Float32Array(totalFloats);
+  let cursor = 0;
+  for (const chunk of buffers) {
+    const chunkArray = new Float32Array(chunk);
+    joined.set(chunkArray, cursor);
+    cursor += chunkArray.length;
+  }
+  return { joined, chunkCount: buffers.length };
+}
+
 export class GMNetCheckpointStore {
   constructor({
     runtime = globalThis,
@@ -78,15 +103,10 @@ export class GMNetCheckpointStore {
     const normalizedSnapshot = snapshot && typeof snapshot === 'object' ? snapshot : {};
     const tileCompleted = toUint8Array(normalizedSnapshot.tileCompleted);
     const accumIngm = toFloat32Array(normalizedSnapshot.accumIngm);
-    const chunks = [];
-    let accumBytes = 0;
-    for (let start = 0; start < accumIngm.length; start += this.chunkSizeFloats) {
-      const end = Math.min(accumIngm.length, start + this.chunkSizeFloats);
-      const chunk = accumIngm.slice(start, end);
-      const chunkBuffer = cloneArrayBuffer(chunk.buffer);
-      accumBytes += chunkBuffer.byteLength;
-      chunks.push(chunkBuffer);
-    }
+    const weightAccumIngm = toFloat32Array(normalizedSnapshot.weightAccumIngm);
+    const chunks = chunkFloats(accumIngm, this.chunkSizeFloats);
+    const weightChunks = chunkFloats(weightAccumIngm, this.chunkSizeFloats);
+    const accumBytes = accumIngm.byteLength + weightAccumIngm.byteLength;
 
     const tileCompletedBytes = tileCompleted.byteLength;
     const snapshotBytes = tileCompletedBytes + accumBytes;
@@ -99,6 +119,7 @@ export class GMNetCheckpointStore {
       completedTileCount: Number(normalizedSnapshot.completedTileCount) || 0,
       tileCompleted: cloneArrayBuffer(tileCompleted.slice().buffer),
       accumChunks: chunks,
+      weightChunks,
       chunkSizeFloats: this.chunkSizeFloats,
       savedAtMs: this.now(),
     };
@@ -155,20 +176,8 @@ export class GMNetCheckpointStore {
     }
 
     const tileCompleted = new Uint8Array(cloneArrayBuffer(record.tileCompleted));
-    const chunkBuffers = Array.isArray(record.accumChunks)
-      ? record.accumChunks.map((chunk) => cloneArrayBuffer(chunk))
-      : [];
-    const totalFloats = chunkBuffers.reduce(
-      (sum, chunk) => sum + Math.floor(chunk.byteLength / Float32Array.BYTES_PER_ELEMENT),
-      0,
-    );
-    const accumIngm = new Float32Array(totalFloats);
-    let cursor = 0;
-    for (const chunkBuffer of chunkBuffers) {
-      const chunkArray = new Float32Array(chunkBuffer);
-      accumIngm.set(chunkArray, cursor);
-      cursor += chunkArray.length;
-    }
+    const accum = joinFloatChunks(record.accumChunks);
+    const weights = joinFloatChunks(record.weightChunks);
 
     return {
       sourceWidth: Number(record.sourceWidth) || 0,
@@ -176,8 +185,9 @@ export class GMNetCheckpointStore {
       tileTotal: Number(record.tileTotal) || 0,
       completedTileCount: Number(record.completedTileCount) || 0,
       tileCompleted,
-      accumIngm,
-      chunkCount: chunkBuffers.length,
+      accumIngm: accum.joined,
+      weightAccumIngm: weights.joined,
+      chunkCount: accum.chunkCount,
       savedAtMs: Number(record.savedAtMs) || 0,
     };
   }

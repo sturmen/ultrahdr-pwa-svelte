@@ -484,6 +484,7 @@ describe('GmnetGainMapGenerator (split/tile primary, probe-free)', () => {
         completedTileCount: 1,
         tileCompleted: new Uint8Array([1, 0, 0]),
         accumIngm: new Float32Array(16).fill(0.25),
+        weightAccumIngm: new Float32Array(16).fill(1),
       })),
       saveSnapshot: vi.fn(async () => {}),
       clearSnapshot: vi.fn(async () => {}),
@@ -492,6 +493,7 @@ describe('GmnetGainMapGenerator (split/tile primary, probe-free)', () => {
       sourceWidth: 4,
       sourceHeight: 4,
       accumIngm: new Float32Array(16),
+      weightAccumIngm: new Float32Array(16),
       tiles: [{ tileIndex: 0 }, { tileIndex: 1 }, { tileIndex: 2 }],
       tileCompleted: new Uint8Array(3),
       completedTileCount: 0,
@@ -530,6 +532,51 @@ describe('GmnetGainMapGenerator (split/tile primary, probe-free)', () => {
         gmnetCheckpointResumed: true,
       }),
     );
+  });
+
+  it('ignores a checkpoint snapshot saved without tile weights and runs every tile', async () => {
+    const { GmnetGainMapGenerator } = await import('../gain-map-generator.ts');
+    const checkpointStore = {
+      loadSnapshot: vi.fn(async () => ({
+        sourceWidth: 4,
+        sourceHeight: 4,
+        tileTotal: 3,
+        completedTileCount: 1,
+        tileCompleted: new Uint8Array([1, 0, 0]),
+        accumIngm: new Float32Array(16).fill(0.25),
+        weightAccumIngm: new Float32Array(0),
+      })),
+      saveSnapshot: vi.fn(async () => {}),
+      clearSnapshot: vi.fn(async () => {}),
+    };
+    const context = {
+      sourceWidth: 4,
+      sourceHeight: 4,
+      accumIngm: new Float32Array(16),
+      weightAccumIngm: new Float32Array(16),
+      tiles: [{ tileIndex: 0 }, { tileIndex: 1 }, { tileIndex: 2 }],
+      tileCompleted: new Uint8Array(3),
+      completedTileCount: 0,
+    };
+    const session = {
+      prepareTiledInference: vi.fn(async () => context),
+      runTileStep: vi.fn(async (_context: unknown, tileIndex: number) => ({ tileIndex, tileTotal: 3 })),
+      finalizeTiledInference: vi.fn(() => createNonFlatGainMapRgba(4, 4)),
+      on: vi.fn(),
+      off: vi.fn(),
+      activeExecutionProvider: 'webgpu',
+    };
+    const generator = new GmnetGainMapGenerator({
+      sessionFactory: () => session,
+      checkpointStoreFactory: () => checkpointStore,
+      buildMetadata: () => ({ hdrCapacityMax: 2.3 }),
+      runtime: createRuntime(),
+    });
+
+    await generator.generate(createTestImageData(16, 16), { gmnetCheckpointing: 'force' });
+
+    expect(session.runTileStep).toHaveBeenCalledTimes(3);
+    expect(Array.from(context.accumIngm)).toEqual(new Array(16).fill(0));
   });
 });
 

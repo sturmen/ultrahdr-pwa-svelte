@@ -15,6 +15,7 @@ describe('GMNetCheckpointStore', () => {
     const checkpointKey = 'test-checkpoint-key';
     const tileCompleted = new Uint8Array([1, 0, 1, 0, 0, 1]);
     const accumIngm = new Float32Array([0.1, 0.2, 0.3, 0.4, 1.1, 1.2, 1.3, 1.4, 2.1, 2.2]);
+    const weightAccumIngm = new Float32Array([1, 0.5, 0, 2, 1, 1, 0.25, 0, 3, 1]);
 
     await store.saveSnapshot(checkpointKey, {
       sourceWidth: 5,
@@ -23,6 +24,7 @@ describe('GMNetCheckpointStore', () => {
       completedTileCount: 3,
       tileCompleted,
       accumIngm,
+      weightAccumIngm,
     });
 
     const loaded = await store.loadSnapshot(checkpointKey);
@@ -37,6 +39,7 @@ describe('GMNetCheckpointStore', () => {
     );
     expect(Array.from(loaded.tileCompleted)).toEqual(Array.from(tileCompleted));
     expect(Array.from(loaded.accumIngm)).toEqual(Array.from(accumIngm));
+    expect(Array.from(loaded.weightAccumIngm)).toEqual(Array.from(weightAccumIngm));
   });
 
   it('clears persisted checkpoint snapshots', async () => {

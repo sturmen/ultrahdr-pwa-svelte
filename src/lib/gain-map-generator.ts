@@ -70,6 +70,7 @@ export const DEFAULT_GMNET_IDLE_RELEASE_MS = 60_000;
 type GmnetErrorWithDiagnostics = Error & { diagnostics?: Record<string, unknown> };
 type GmnetCheckpointSnapshot = {
   accumIngm: Float32Array;
+  weightAccumIngm: Float32Array;
   tileCompleted: Uint8Array;
   sourceWidth: number;
   sourceHeight: number;
@@ -281,7 +282,7 @@ function buildCheckpointKey({
     ? modelVariant.trim().toLowerCase()
     : 'realworld';
   const resolvedProvider = normalizeExecutionProviderName(provider) || 'auto';
-  return `gmnet:v1:${variant}:${resolvedProvider}:${width}x${height}`;
+  return `gmnet:v2:${variant}:${resolvedProvider}:${width}x${height}`;
 }
 
 function countCompletedTiles(tileCompleted: Uint8Array | null | undefined, tileTotal: number): number {
@@ -311,6 +312,13 @@ function canRestoreCheckpointSnapshot(snapshot: unknown, context: GmnetTiledCont
     return false;
   }
   if (snapshotRecord.accumIngm.length !== contextRecord.accumIngm.length) {
+    return false;
+  }
+  if (
+    !(contextRecord.weightAccumIngm instanceof Float32Array)
+    || !(snapshotRecord.weightAccumIngm instanceof Float32Array)
+    || snapshotRecord.weightAccumIngm.length !== contextRecord.weightAccumIngm.length
+  ) {
     return false;
   }
   if (snapshotRecord.tileCompleted.length < tileTotal) {
@@ -636,6 +644,7 @@ export class GmnetGainMapGenerator {
             const snapshot = await checkpointStore.loadSnapshot(checkpointKey);
             if (canRestoreCheckpointSnapshot(snapshot, tiledContext, tileTotal)) {
               tiledContext.accumIngm!.set(snapshot.accumIngm);
+              tiledContext.weightAccumIngm!.set(snapshot.weightAccumIngm);
               tiledContext.tileCompleted!.set(snapshot.tileCompleted.subarray(0, tileTotal));
               tiledContext.completedTileCount = countCompletedTiles(tiledContext.tileCompleted, tileTotal);
               checkpointResumed = tiledContext.completedTileCount > 0;
@@ -659,6 +668,7 @@ export class GmnetGainMapGenerator {
                 completedTileCount: tiledContext?.completedTileCount || 0,
                 tileCompleted: tiledContext?.tileCompleted,
                 accumIngm: tiledContext?.accumIngm,
+                weightAccumIngm: tiledContext?.weightAccumIngm,
               });
             }
             const normalizedTileIndex = Number(tileMetadata?.gmnetTileIndex ?? tileMetadata?.tileIndex ?? tileIndex);
