@@ -1,7 +1,7 @@
 ---
-id: DRAFT-1
+id: TASK-13
 title: Checkpoint resume loses tile weights
-status: Draft
+status: To Do
 assignee: []
 created_date: '2026-12-09T23:26:16Z'
 labels:
