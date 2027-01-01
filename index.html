@@ -18,11 +18,11 @@
   <script type="module">
     const loading = document.querySelector("#loading");
     try {
-      const { default: init } = await import("./app.js?v=97570cbfce93");
-      await init({module_or_path:"./app_bg.wasm?v=97570cbfce93"});
+      const { default: init } = await import("./app.js?v=3c608258f336");
+      await init({module_or_path:"./app_bg.wasm?v=3c608258f336"});
       loading.remove();
       if ("serviceWorker" in navigator) {
-        navigator.serviceWorker.register("./offline.js?v=97570cbfce93").catch(error => console.warn("Offline cache unavailable", error));
+        navigator.serviceWorker.register("./offline.js?v=3c608258f336").catch(error => console.warn("Offline cache unavailable", error));
       }
     } catch (error) {
       loading.textContent = "Cannot start MakeBetterJPEGs. " + error;
