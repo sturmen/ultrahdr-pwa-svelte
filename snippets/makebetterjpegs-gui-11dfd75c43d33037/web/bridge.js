@@ -1,5 +1,6 @@
 // The queue runs one job at a time. Terminating its worker also interrupts
 // synchronous WASM codecs which cannot poll an AbortSignal mid-call.
+let idleWorker;
 let cancel;
 
 export function stop() {
@@ -8,9 +9,14 @@ export function stop() {
 
 export function convert(bytes, name, settings, progress) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL("convert.js", document.baseURI), { type: "module" });
+    const worker = idleWorker ?? new Worker(new URL("convert.js", document.baseURI), { type: "module" });
+    idleWorker = undefined;
     function finish(callback, value) {
-      worker.terminate();
+      worker.onmessage = worker.onerror = null;
+      // Safari can retain a terminated worker's shared WASM memory. Reuse
+      // the same heap across successful jobs, discarding interrupted state.
+      if (callback === resolve) idleWorker = worker;
+      else worker.terminate();
       cancel = undefined;
       callback(value);
     }

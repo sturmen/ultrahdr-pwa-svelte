@@ -45,10 +45,14 @@ export class GmnetOnnxWebProcessor {
         this.globalSession = globalSession;
         this.localSession = localSession;
         this.backend = backend;
+        const input = localSession.inputMetadata?.find?.(value => value.name === "local_input");
         this.contentEdge = inferContentEdge(localSession) ?? CONTENT_EDGE;
+        this.useStrips = backend === "wasm" && this.contentEdge === CONTENT_EDGE &&
+          input?.shape?.[2] === "height";
         this.globalOutputs = await this.runGlobal();
         try {
-          await this.warmup();
+          // Dynamic WASM models accept the first real strip without a size probe.
+          if (!this.useStrips) await this.warmup();
         } catch (error) {
           if (this.contentEdge !== 256 && /Expected:\s*256/.test(errorMessage(error))) {
             this.contentEdge = 256;
@@ -85,19 +89,7 @@ export class GmnetOnnxWebProcessor {
       this.contentEdge,
       3,
     );
-    const feeds = {
-      local_input: new this.ort.Tensor("float32", content, [1, 3, this.contentEdge, this.contentEdge]),
-      wker: this.globalOutputs.wker,
-      wchn: this.globalOutputs.wchn,
-    };
-    const results = await this.localSession.run(feeds);
-    const ingmTensor = results.ingm ?? results[Object.keys(results)[0]];
-    if (!ingmTensor?.data) {
-      throw new Error("GMNet ONNX output did not include ingm data");
-    }
-
-    const ingm = ingmTensor.data;
-    const dims = ingmTensor.dims;
+    const { data: ingm, dims } = await this.runLocal(content);
     const qWidth = dims[dims.length - 1];
     const qHeight = dims[dims.length - 2];
     const values = resampleInnerRegionToOutput(ingm, qWidth, qHeight, tile);
@@ -110,14 +102,49 @@ export class GmnetOnnxWebProcessor {
     };
   }
 
+  async infer(content, rows) {
+    const feeds = {
+      local_input: new this.ort.Tensor("float32", content, [1, 3, rows, this.contentEdge]),
+      wker: this.globalOutputs.wker,
+      wchn: this.globalOutputs.wchn,
+    };
+    const results = await this.localSession.run(feeds);
+    const ingmTensor = results.ingm ?? results[Object.keys(results)[0]];
+    if (!ingmTensor?.data) {
+      throw new Error("GMNet ONNX output did not include ingm data");
+    }
+
+    return ingmTensor;
+  }
+
+  async runLocal(content) {
+    const edge = this.contentEdge;
+    if (!this.useStrips) return this.infer(content, edge);
+
+    // Both bundled GMNet graphs have 39 local convolutions at up to
+    // stride-two resolution. Keep 80 context rows on each side and align
+    // every start to the downsampling grid. Crop, never blend, the overlap.
+    const halo = 80;
+    const rows = 256;
+    const data = new Float32Array(edge * edge);
+    for (let y = 0; y < edge; y += rows) {
+      const start = Math.max(0, y - halo);
+      const end = Math.min(edge, y + rows + halo);
+      const plane = (end - start) * edge;
+      const strip = new Float32Array(3 * plane);
+      for (let c = 0; c < 3; c++) {
+        const offset = (c * edge + start) * edge;
+        strip.set(content.subarray(offset, offset + plane), c * plane);
+      }
+      const result = await this.infer(strip, end - start);
+      const offset = (y - start) * edge;
+      data.set(result.data.subarray(offset, offset + rows * edge), y * edge);
+    }
+    return { data, dims: [1, 1, edge, edge] };
+  }
+
   async warmup() {
-    const zeros = new Float32Array(3 * this.contentEdge * this.contentEdge);
-    const globalOutputs = this.globalOutputs ?? await this.runGlobal();
-    await this.localSession.run({
-      local_input: new this.ort.Tensor("float32", zeros, [1, 3, this.contentEdge, this.contentEdge]),
-      wker: globalOutputs.wker,
-      wchn: globalOutputs.wchn,
-    });
+    await this.runLocal(new Float32Array(3 * this.contentEdge * this.contentEdge));
   }
 
   async runGlobal() {

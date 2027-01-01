@@ -33,6 +33,10 @@ self.onmessage = async ({ data: { bytes, name, settings } }) => {
         if (event.type === "progress") self.postMessage(event);
       },
     );
+    // The worker persists across images. Release the per-image sessions
+    // before returning it to the queue. Errors terminate the worker.
+    await processor.localSession?.release();
+    await processor.globalSession?.release();
     const info = inspect_image_json(output, "output.jpg");
     const { is_ultrahdr, has_gain_map } = JSON.parse(info);
     if (!is_ultrahdr || !has_gain_map) throw new Error("The output has no UltraHDR gain map.");
