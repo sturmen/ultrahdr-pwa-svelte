@@ -1,22 +1,32 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-
 <head>
-  <meta charset="UTF-8" />
-  <link rel="icon" href="/favicon.ico" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#111315">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icon.png">
+  <link rel="manifest" href="./manifest.webmanifest">
   <title>MakeBetterJPEGs</title>
-  <meta name="description" content="Convert images to UltraHDR gain maps offline">
-  <script type="module" crossorigin src="/assets/index-DYw8c2-b.js"></script>
-  <link rel="modulepreload" crossorigin href="/assets/vendor-Dd3-iEVQ.js">
-  <link rel="stylesheet" crossorigin href="/assets/index-KlxPGoCn.css">
-<link rel="manifest" href="/manifest.webmanifest"></head>
-
+  <style>
+    html, body { margin: 0; background: #111315; color: #f4f6f4; font: 15px system-ui; }
+    #loading { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; }
+  </style>
+</head>
 <body>
-  <div id="app"></div>
-  <noscript>
-    <p>MakeBetterJPEGs.com requires JavaScript to run. Please enable JavaScript in your browser settings.</p>
-  </noscript>
+  <div id="loading" role="status">Loading…</div>
+  <script type="module">
+    const loading = document.querySelector("#loading");
+    try {
+      const { default: init } = await import("./app.js");
+      await init();
+      loading.remove();
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("./offline.js").catch(error => console.warn("Offline cache unavailable", error));
+      }
+    } catch (error) {
+      loading.textContent = "Cannot start MakeBetterJPEGs. " + error;
+    }
+  </script>
 </body>
-
 </html>

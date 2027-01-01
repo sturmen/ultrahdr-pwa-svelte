@@ -1,1 +1,0 @@
-import{h as i}from"./jpegli-decoder-Dk4_Tjn2.js";import"./index-DYw8c2-b.js";import"./vendor-Dd3-iEVQ.js";async function p(r){const{data:a,width:t,height:e}=await i(new Uint8Array(await r.arrayBuffer()));return{data:a,width:t,height:e,strideBytes:t*4,pixelFormat:"rgba8",bitDepth:8}}export{p as processTiff};
