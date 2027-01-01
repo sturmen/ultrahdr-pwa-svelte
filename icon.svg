@@ -1,6 +1,87 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <rect width="1024" height="1024" fill="#102d2c"/>
-  <path d="M154 325Q154 201 278 201H746Q870 201 870 325V630L659 421L531 549L375 393L154 614Z" fill="#a0edca"/>
-  <circle cx="643" cy="321" r="62" fill="#102d2c"/>
-  <path d="M154 713L375 492L603 720L657 666L581 590L659 512L868 723Q854 823 746 823H278Q166 823 154 713Z" fill="#a0edca"/>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="linear-gradient-1" x1="184.32" y1="0" x2="768" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#514078"/>
+      <stop offset="0.5" stop-color="#281a48"/>
+      <stop offset="1" stop-color="#100d25"/>
+    </linearGradient>
+    <radialGradient id="radial-gradient-1" cx="0" cy="0" r="456" gradientTransform="matrix(1 0 0 0.428 531 763)" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#06001d" stop-opacity="0.95"/>
+      <stop offset="0.5" stop-color="#08001c" stop-opacity="0.65"/>
+      <stop offset="1" stop-color="#090021" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="linear-gradient-2" x1="268.862" y1="145.437" x2="472.764" y2="742.758" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#e0ceff"/>
+      <stop offset="0.3333" stop-color="#a281ff"/>
+      <stop offset="0.6667" stop-color="#6741ff"/>
+      <stop offset="1" stop-color="#3a158c"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-3" x1="135.437" y1="145.776" x2="418.27" y2="516.127" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.56"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.05"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-4" x1="381.2" y1="309" x2="700.897" y2="809.912" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffe8a0"/>
+      <stop offset="0.3333" stop-color="#ff9254"/>
+      <stop offset="0.6667" stop-color="#ff495d"/>
+      <stop offset="1" stop-color="#c52276"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-5" x1="258" y1="309" x2="529.755" y2="809.015" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff4b9"/>
+      <stop offset="0.3333" stop-color="#ffb448"/>
+      <stop offset="0.6667" stop-color="#ff794f"/>
+      <stop offset="1" stop-color="#ff4878"/>
+    </linearGradient>
+    <radialGradient id="radial-gradient-2" cx="618" cy="483" r="173" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fffed4"/>
+      <stop offset="0.5" stop-color="#fff270" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ffa532" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="linear-gradient-6" x1="661.15" y1="559" x2="693.215" y2="817.15" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffedc0"/>
+      <stop offset="0.5" stop-color="#ff9779"/>
+      <stop offset="1" stop-color="#ec427d"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-7" x1="415.5" y1="506.9" x2="496.858" y2="884.889" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.5" stop-color="#fff8e0"/>
+      <stop offset="1" stop-color="#ffb775"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-8" x1="258" y1="309" x2="421.665" y2="571.968" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.56"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.05"/>
+    </linearGradient>
+  </defs>
+  <title>Glass.svg</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <g id="Dusk-and-shadow">
+      <path id="Dusk" d="M228 0 L796 0 C921.921 0 1024 102.079 1024 228 L1024 796 C1024 921.921 921.921 1024 796 1024 L228 1024 C102.079 1024 0 921.921 0 796 L0 228 C0 102.079 102.079 0 228 0 Z" fill="url(#linear-gradient-1)"/>
+      <ellipse id="Shadow" cx="531" cy="763" rx="456" ry="195" fill="url(#radial-gradient-1)"/>
+    </g>
+    <g id="Gain-map-glass">
+      <path id="Violet-edge" d="M144 422 C121.333 354.667 143.667 309.667 211 287 L565 168 C632.333 145.333 677.333 167.667 700 235 L794 515 C816.667 582.333 794.333 627.333 727 650 L373 769 C305.667 791.667 260.667 769.333 238 702 Z" fill="#421caa"/>
+      <path id="Gain-map" d="M144 408 C121.333 340.667 143.667 295.667 211 273 L565 154 C632.333 131.333 677.333 153.667 700 221 L794 501 C816.667 568.333 794.333 613.333 727 636 L373 755 C305.667 777.667 260.667 755.333 238 688 Z" fill="url(#linear-gradient-2)"/>
+      <path id="Violet-rim" d="M144 408 C121.333 340.667 143.667 295.667 211 273 L565 154 C632.333 131.333 677.333 153.667 700 221 L794 501 C816.667 568.333 794.333 613.333 727 636 L373 755 C305.667 777.667 260.667 755.333 238 688 Z" fill="none" stroke="#ebdbff" stroke-width="5" opacity="0.65"/>
+      <path id="Reflection" d="M144 408 C121.333 340.667 143.667 295.667 211 273 L565 154 C615 137.333 653 146 679 180 L178 509 Z" fill="url(#linear-gradient-3)" opacity="0.55"/>
+      <path id="Contact" d="M239 429 C239 341 283 297 371 297 L726 297 L794 501 C816.667 568.333 794.333 613.333 727 636 L373 755 C305.667 777.667 261 756.333 239 691 Z" fill="#41128f" opacity="0.24"/>
+    </g>
+    <g id="Amber-glass">
+      <path id="Rose-edge" d="M258 700 C258 774.667 295.333 812 370 812 L762 812 C836.667 812 874 774.667 874 700 L874 714 C874 788.667 836.667 826 762 826 L370 826 C295.333 826 258 788.667 258 714 Z" fill="#c04680"/>
+      <path id="Photo" d="M258 421 C258 346.333 295.333 309 370 309 L762 309 C836.667 309 874 346.333 874 421 L874 700 C874 774.667 836.667 812 762 812 L370 812 C295.333 812 258 774.667 258 700 Z" fill="url(#linear-gradient-4)" opacity="0.84"/>
+      <path id="Transmission" d="M258 421 C258 346.333 295.333 309 370 309 L730 309 L794 501 C816.667 568.333 794.333 613.333 727 636 L373 755 C317.667 773.667 279.333 764.333 258 727 Z" fill="url(#linear-gradient-5)" opacity="0.78"/>
+    </g>
+    <g id="Sunlight">
+      <circle id="Halo" cx="618" cy="483" r="173" fill="url(#radial-gradient-2)"/>
+      <circle id="Sun" cx="618" cy="483" r="89" fill="#ffffed"/>
+    </g>
+    <g id="Mountains">
+      <path id="Far-peak" d="M487 812 L728 571 C744 555 760 555 776 571 L874 669 L874 700 C874 774.667 836.667 812 762 812 Z" fill="url(#linear-gradient-6)"/>
+      <path id="Summit" d="M258 627 L396 489 C417.333 467.667 438.667 467.667 460 489 L783 811 C778.333 811.667 771.333 812 762 812 L370 812 C295.333 812 258 774.667 258 700 Z" fill="url(#linear-gradient-7)"/>
+    </g>
+    <g id="Reflections">
+      <path id="Glass-rim" d="M258 421 C258 346.333 295.333 309 370 309 L762 309 C836.667 309 874 346.333 874 421 L874 700 C874 774.667 836.667 812 762 812 L370 812 C295.333 812 258 774.667 258 700 Z" fill="none" stroke="#fff5df" stroke-width="5" opacity="0.62"/>
+      <path id="Glint" d="M258 471 L258 421 C258 346.333 295.333 309 370 309 L673 309 L258 535 Z" fill="url(#linear-gradient-8)" opacity="0.42"/>
+    </g>
+  </g>
 </svg>

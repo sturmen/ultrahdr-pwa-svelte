@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#111315">
-  <link rel="icon" href="./icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="./icon.png">
+  <link rel="icon" href="./icons/layers.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <title>MakeBetterJPEGs</title>
   <style>
@@ -22,7 +22,7 @@
       await init();
       loading.remove();
       if ("serviceWorker" in navigator) {
-        navigator.serviceWorker.register("./offline.js?v=050d14436daf").catch(error => console.warn("Offline cache unavailable", error));
+        navigator.serviceWorker.register("./offline.js?v=9c9d26e2fe07").catch(error => console.warn("Offline cache unavailable", error));
       }
     } catch (error) {
       loading.textContent = "Cannot start MakeBetterJPEGs. " + error;
