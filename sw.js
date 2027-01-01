@@ -1,1 +1,1 @@
-importScripts('./offline.js?v=8579b0c63f91');
+importScripts('./offline.js?v=97570cbfce93');
